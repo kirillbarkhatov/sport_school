@@ -416,6 +416,13 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
+        # Чужой Host от сканеров — шум: только в файл, не в Telegram (A1, BL-22).
+        # Отсекается ещё на прокси; сюда доходит только то, что прошло мимо него.
+        "django.security.DisallowedHost": {
+            "handlers": ["file"],
+            "level": "ERROR",
+            "propagate": False,
+        },
         "auth.telegram": {
             "handlers": ["console", "file"],
             "level": "INFO",
