@@ -101,6 +101,12 @@ services:
       --schedule /tmp/celerybeat-schedule
     depends_on: *app-depends
 
+  # Сбор с сайтов федераций (C7): один процесс — один запрос за раз на сайт, задачи долгие (паузы 2–5 с).
+  celery_worker_federations:
+    <<: *app
+    command: /opt/venv/bin/celery -A config worker --loglevel=info -Q federations -c 1
+    depends_on: *app-depends
+
   # Онлайн-результаты: опрос источников активных трансляций. Ключ Google — ./secrets/google-service-account.json
   results_worker:
     <<: *app

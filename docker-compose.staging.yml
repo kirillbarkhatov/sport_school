@@ -32,6 +32,10 @@ services:
     command: /opt/venv/bin/celery -A config worker --loglevel=info -Q celery -c 4
     environment:
       STAGING_MODE: "True"
+  # Staging не ходит на сайты федераций: тот же сервер удвоил бы нагрузку на них
+  celery_worker_federations:
+    image: sport_school:staging
+    profiles: ["never-on-staging"]
   results_worker:
     image: sport_school:staging
     environment:
