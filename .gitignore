@@ -176,3 +176,8 @@ staticfiles/
 !.env.sample
 backups/
 secrets/
+
+# Локальное: доступы к серверам, внутренние обзоры, личные инструкции Claude (репозиторий публичный)
+.local/
+CLAUDE.local.md
+.claude/settings.local.json
