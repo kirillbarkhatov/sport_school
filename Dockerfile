@@ -1,5 +1,15 @@
 # syntax=docker/dockerfile:1
 ARG PYTHON_VERSION=3.15
+# Node 26 — Active LTS (ADR-0001); та же версия в CI и в frontend/package.json (engines)
+ARG NODE_VERSION=26
+
+# --- Фронтенд трансляции: сборка frontend/dist (раздаётся по /static/live/ после collectstatic)
+FROM node:${NODE_VERSION}-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
 
 # --- Сборка зависимостей: poetry ставит пакеты в /opt/venv, сам poetry в рантайм не попадает
 FROM python:${PYTHON_VERSION}-slim AS builder
@@ -39,6 +49,7 @@ CMD ["pytest"]
 FROM base AS runtime
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
+COPY --from=frontend --chown=app:app /frontend/dist /app/frontend/dist
 USER app
 EXPOSE 8000
 CMD ["/opt/venv/bin/gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]

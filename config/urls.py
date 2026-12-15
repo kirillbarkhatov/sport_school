@@ -16,7 +16,7 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 
 from api.views import (
     OnlineResultsCompetitionHardRefreshView,
@@ -31,8 +31,11 @@ from api.views import (
     OnlineResultsWebhookView,
 )
 from config.health import healthz
+from results.spa import live_shell
 
 urlpatterns = [
+    # Фронтенд трансляции (ADR-0001): любой путь внутри /live/ — оболочка SPA, маршруты решает клиент.
+    re_path(r"^live/(?:.*)$", live_shell, name="live-app"),
     path("healthz/", healthz, name="healthz"),
     path("api/live/v1/", include("results.live_api.urls", namespace="live_api")),
     path("admin/", admin.site.urls),

@@ -221,6 +221,11 @@ SERVER_EMAIL = _email_user
 STATIC_URL = "static/"
 
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# Фронтенд трансляции (ADR-0001): сборка frontend/dist → /static/live/ через collectstatic.
+# В образе каталог есть всегда (стадия Node в Dockerfile); локально — после `npm run build`.
+LIVE_FRONTEND_DIR = Path(os.getenv("LIVE_FRONTEND_DIR", BASE_DIR / "frontend" / "dist"))
+if LIVE_FRONTEND_DIR.is_dir():
+    STATICFILES_DIRS.append(("live", LIVE_FRONTEND_DIR))
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = os.getenv("MEDIA_URL", "media/")
