@@ -1,16 +1,149 @@
-import { useParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import type { TableRow } from "../api/client";
+import { useLive } from "../live/context";
+import { clock, formatGap, rankValue, runText } from "../live/format";
+import { GroupTabs } from "../live/GroupTabs";
+import { Header } from "../live/Header";
+import { defaultGroupId, progress } from "../live/phase";
+import { PlaceChange, Place } from "../live/Place";
+import { useGroupTable } from "../live/useGroup";
 
-// Заглушка экрана 6 «Live»: данные и вёрстка — в B5.
+const TOP = 5;
+
+/** Экран 6 «Live»: последний финишёр, текущие места в группе, кто на трассе. */
 export function LivePage() {
-  const { token } = useParams();
+  const { event } = useLive();
+  const [params, setParams] = useSearchParams();
+  const fromQuery = Number(params.get("g"));
+  const groupId = event.groups.some((g) => g.id === fromQuery) ? fromQuery : defaultGroupId(event);
+  const group = event.groups.find((g) => g.id === groupId) ?? null;
+  const table = useGroupTable(groupId);
+
+  if (!group) {
+    return (
+      <main className="page">
+        <Header />
+        <p className="muted">Группы ещё не опубликованы.</p>
+      </main>
+    );
+  }
+
+  const { live } = event;
+  const isFocus = live.focus?.group_id === group.id;
+  const last = live.last_finisher && live.last_finisher.group_id === group.id ? live.last_finisher : null;
+  const rows = table.data?.rows ?? [];
+  const lastRow = last ? rows.find((r) => r.start_number === last.start_number) : undefined;
+  const top = rows.filter((r) => !r.waiting && rankValue(r).ms != null).slice(0, TOP);
+  const p = progress(group);
+
   return (
     <main className="page">
-      <p className="eyebrow">LIVE</p>
-      <h1 className="title">Онлайн-результаты</h1>
-      <p className="muted">Трансляция загружается…</p>
-      <p className="muted mono" data-testid="token">
-        {token}
-      </p>
+      <Header />
+      <GroupTabs
+        groups={event.groups}
+        selectedId={group.id}
+        onSelect={(id) => setParams({ g: String(id) }, { replace: true })}
+      />
+
+      {last && (
+        <section className="finish-card" aria-label="Последний финиш">
+          <div className="finish-top">
+            <span className="finish-label">
+              Финиш · {clock(last.finished_at, true)}
+              {group.single_run ? "" : ` · ${last.run} заезд`}
+            </span>
+            {lastRow && <PlaceChange value={lastRow.place_change} inverse />}
+          </div>
+          <p className="finish-name">
+            <span className="mono">№{last.start_number}</span> {last.full_name}
+          </p>
+          <p className="finish-club">{last.club}</p>
+          <dl className="finish-facts">
+            <div>
+              <dt>{group.single_run ? "Время" : `${last.run} заезд`}</dt>
+              <dd className="mono">{runText(last.result)}</dd>
+            </div>
+            {lastRow && !group.single_run && last.run === 2 && (
+              <div>
+                <dt>Сумма</dt>
+                <dd className="mono">{runText(lastRow.total)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Место</dt>
+              <dd className="mono">{last.place ?? "—"}</dd>
+            </div>
+            {lastRow?.gap_ms ? (
+              <div>
+                <dt>Отставание</dt>
+                <dd className="mono">{formatGap(lastRow.gap_ms)}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </section>
+      )}
+
+      <section className="block" aria-label="Сейчас в группе">
+        <header className="block-head">
+          <h2>Сейчас в группе</h2>
+          <span className="muted">
+            финиш {p.done} из {p.total}
+          </span>
+        </header>
+        {top.length ? (
+          <ol className="top">
+            {top.map((row) => (
+              <TopRow key={row.start_number} row={row} />
+            ))}
+          </ol>
+        ) : (
+          <p className="muted">Результатов пока нет.</p>
+        )}
+      </section>
+
+      {isFocus && live.on_course.length > 0 && (
+        <section className="course" aria-label="На трассе">
+          <h2 className="course-title">На трассе</h2>
+          {live.on_course.map((u) => (
+            <div key={u.start_number} className="course-row">
+              <span className="mono course-eta">{u.eta ? `≈ ${clock(u.eta)}` : ""}</span>
+              <span>
+                <span className="mono">№{u.start_number}</span> {u.full_name}
+                <span className="muted"> · {u.club}</span>
+              </span>
+            </div>
+          ))}
+          {live.next[0] && (
+            <Link className="course-next" to={`start/${group.id}`}>
+              Следом: №{live.next[0].start_number} {live.next[0].full_name}
+              {live.next.length > 1 ? ` · ещё ${live.next.length - 1}` : ""} ›
+            </Link>
+          )}
+        </section>
+      )}
+
+      <div className="actions">
+        <Link className="btn" to={`table/${group.id}`}>
+          Полная таблица
+        </Link>
+        <Link className="btn btn-ghost" to={`start/${group.id}`}>
+          Стартовый порядок
+        </Link>
+      </div>
     </main>
+  );
+}
+
+function TopRow({ row }: { row: TableRow }) {
+  return (
+    <li className={row.highlight ? "top-row row-team" : "top-row"}>
+      <Place value={row.place} />
+      <span className="cell-name">
+        <span className="name">{row.full_name}</span>
+        <span className="club">{row.club}</span>
+      </span>
+      <span className="mono">{runText(rankValue(row))}</span>
+      <span className="mono muted">{formatGap(row.gap_ms)}</span>
+    </li>
   );
 }
