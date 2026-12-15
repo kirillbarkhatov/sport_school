@@ -7,12 +7,17 @@
 Событие ищется по токену без учёта домена (`all_objects`): токен и есть доступ, как у публичной страницы.
 Расчёт идёт в контексте организации события, чтобы связанные выборки не зависели от хоста запроса.
 
-Ограничение частоты — на входном прокси (B14): за прокси у всех клиентов один адрес, и счётчик DRF по IP
+Ответ на версию данных считается один раз и кладётся в кэш (B14): после каждого нового результата все зрители
+сразу получают 200, и без кэша сервер пересчитывал бы одну и ту же таблицу сотни раз за несколько секунд.
+Ключ — событие, ETag (версия и 30-секундный интервал) и адрес запроса, поэтому устаревший ответ не отдаётся.
+
+Ограничение частоты — на входном прокси: за прокси у всех клиентов один адрес, и счётчик DRF по IP
 заблокировал бы всех зрителей разом.
 """
 
 from __future__ import annotations
 
+from django.core.cache import cache
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -28,6 +33,8 @@ from . import builders
 from .serializers import ErrorSerializer, EventSerializer, GroupTableSerializer, StartListSerializer
 
 ETAG_BUCKET_SECONDS = 30
+RESPONSE_CACHE_SECONDS = 2 * ETAG_BUCKET_SECONDS
+_MISSING = "missing"  # в кэше: группы нет (404)
 
 _COMMON_RESPONSES = {
     304: OpenApiResponse(description="Данные не изменились (ETag совпал с If-None-Match)"),
@@ -75,10 +82,15 @@ class LiveApiView(APIView):
         etag = _etag(row, now)
         if etag in [tag.strip() for tag in request.headers.get("If-None-Match", "").split(",")]:
             return _with_headers(HttpResponse(status=304), etag, row["version"])
-        event = ResultsEvent.all_objects.select_related("organization").get(pk=row["id"])
-        with organization_context(event.organization):
-            data = self.build(builders.Snapshot.load(event, now), **kwargs)
+        key = f"results:live_api:{row['id']}:{etag}:{request.get_full_path()}"
+        data = cache.get(key)
         if data is None:
+            event = ResultsEvent.all_objects.select_related("organization").get(pk=row["id"])
+            with organization_context(event.organization):
+                data = self.build(builders.Snapshot.load(event, now), **kwargs)
+            data = _MISSING if data is None else data
+            cache.set(key, data, RESPONSE_CACHE_SECONDS)
+        if data == _MISSING:
             return Response({"detail": "Группа не найдена."}, status=404)
         return _with_headers(Response(data), etag, row["version"])
 
