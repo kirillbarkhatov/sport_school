@@ -8,6 +8,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.http import HttpResponse
+from django.utils.html import escape
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
@@ -28,10 +29,26 @@ def _index_html() -> bytes | None:
     return content
 
 
+def telegram_app_url() -> str:
+    """Ссылка на Mini App трансляции без токена: https://t.me/<бот>/<app>; пусто, если бот не задан."""
+    bot = (settings.BOT_NAME or "").lstrip("@").strip()
+    app = (getattr(settings, "LIVE_TELEGRAM_APP", "") or "").strip()
+    return f"https://t.me/{bot}/{app}" if bot and app else ""
+
+
+def _with_config(content: bytes) -> bytes:
+    """Адрес Mini App — в meta tg-app-url: фронтенд строит из него «Открыть в Telegram» (экран 15)."""
+    url = telegram_app_url()
+    if not url:
+        return content
+    meta = f'<meta name="tg-app-url" content="{escape(url)}" />'.encode()
+    return content.replace(b"</head>", meta + b"</head>", 1)
+
+
 @require_GET
 @never_cache
 def live_shell(request):
     content = _index_html()
     if content is None:
         return HttpResponse("Приложение трансляции не собрано.", status=503, content_type="text/plain; charset=utf-8")
-    return HttpResponse(content, content_type="text/html; charset=utf-8")
+    return HttpResponse(_with_config(content), content_type="text/html; charset=utf-8")

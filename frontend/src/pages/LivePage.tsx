@@ -97,7 +97,10 @@ export function LivePage() {
             ))}
           </ol>
         ) : (
-          <p className="muted">Результатов пока нет.</p>
+          <div className="empty">
+            <span className="empty-title">Результатов пока нет</span>
+            <span className="empty-text">Первые времена появятся здесь сами, обновлять страницу не нужно.</span>
+          </div>
         )}
       </section>
 

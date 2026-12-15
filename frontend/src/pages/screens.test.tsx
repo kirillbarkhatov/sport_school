@@ -64,7 +64,7 @@ describe("экран 6 Live", () => {
     expect(screen.getByRole("button", { name: "Юноши 2012–2013" })).toHaveAttribute("aria-pressed", "true");
     // в группе без фокуса нет «последнего финиша» и «на трассе»
     expect(screen.queryByRole("region", { name: "Последний финиш" })).not.toBeInTheDocument();
-    expect(await screen.findByText("Результатов пока нет.")).toBeInTheDocument();
+    expect(await screen.findByText("Результатов пока нет")).toBeInTheDocument();
   });
 });
 

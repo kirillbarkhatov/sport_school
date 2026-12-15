@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { Banners } from "./Banners";
 import { ago } from "./format";
 import { useLive } from "./context";
 import { eventStatus } from "./phase";
@@ -29,6 +30,7 @@ export function Header({ back, compact = false }: { back?: string; compact?: boo
         </p>
       </div>
       <h1 className={compact ? "title title-s" : "title"}>{event.title}</h1>
+      <Banners />
     </header>
   );
 }

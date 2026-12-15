@@ -27,6 +27,19 @@
   --bronze: #e0a070;
   --chip-active-bg: #e8edf3;
   --chip-active-text: #0d1117;
+  --up: #3ecf8e;
+  --warn-bg: #2a2112;
+  --warn-border: #5c4419;
+  --warn-icon-bg: #3a2a10;
+  --warn-title: #ffd08a;
+  --warn-text: #e8c9a8;
+  --icon-bg: #222b36;
+  --ok: #7ddba8;
+  --ok-bg: #163326;
+  --header-bg: #11161d;
+  --promo-bg: #13283b;
+  --promo-text: #b9cbdb;
+  --backdrop: rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
@@ -57,6 +70,19 @@
   --bronze: #9a3412;
   --chip-active-bg: #0f1720;
   --chip-active-text: #f4f6f8;
+  --up: #067647;
+  --warn-bg: #fdf3e1;
+  --warn-border: #e3b868;
+  --warn-icon-bg: #fbe3b6;
+  --warn-title: #7a4a06;
+  --warn-text: #7a5a2e;
+  --icon-bg: #e3e7ec;
+  --ok: #067647;
+  --ok-bg: #dcf5e7;
+  --header-bg: #ffffff;
+  --promo-bg: #d6ecf8;
+  --promo-text: #24435c;
+  --backdrop: rgb(15 23 32 / 0.35);
   color-scheme: light;
 }
 

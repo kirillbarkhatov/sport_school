@@ -59,6 +59,29 @@ def test_event_status_groups_live_and_version(client, event):
     assert not {"public_token", "source_ref", "athlete", "organization"} & set(str(data).split("'"))
 
 
+def test_correction_by_judge_shown_for_ten_minutes_without_operator(client, event):
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    assert _get(client, "event", event).json()["live"]["correction"] is None
+    entry = event.entries.get(start_number=1)
+    services.set_manual_result(entry.pk, 1, "35.80", user=SimpleNamespace(email="operator@example.com"))
+    data = _get(client, "event", event).json()
+    correction = data["live"]["correction"]
+    assert correction["full_name"] == "Альфа Анна" and correction["run"] == 1
+    assert correction["before"]["display"] == "35.10" and correction["after"] == {
+        "ms": 35800,
+        "status": None,
+        "display": "35.80",
+    }
+    assert correction["group_id"] == _ids(event)[GIRLS] and correction["place"] == 2
+    assert "operator@" not in str(data)
+    later = timezone.now() + timedelta(minutes=11)
+    with patch("results.live_api.views.timezone.now", return_value=later):
+        assert _get(client, "event", event).json()["live"]["correction"] is None
+
+
 def test_group_table_places_times_statuses(client, event):
     data = _get(client, "group-table", event, group_id=_ids(event)[GIRLS]).json()
     rows = data["rows"]

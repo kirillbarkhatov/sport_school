@@ -53,9 +53,21 @@ class LastFinisherSerializer(AthleteSerializer):
     finished_at = serializers.DateTimeField()
 
 
+class CorrectionSerializer(AthleteSerializer):
+    group_id = serializers.IntegerField(allow_null=True)
+    run = serializers.IntegerField(min_value=1, max_value=2)
+    before = RunValueSerializer(help_text="Значение заезда до правки")
+    after = RunValueSerializer(help_text="Значение после правки")
+    place = serializers.IntegerField(allow_null=True, help_text="Место после правки")
+    at = serializers.DateTimeField()
+
+
 class LiveStateSerializer(serializers.Serializer):
     focus = FocusSerializer(allow_null=True, help_text="Группа и заезд, которые идут сейчас")
     last_finisher = LastFinisherSerializer(allow_null=True)
+    correction = CorrectionSerializer(
+        allow_null=True, help_text="Последняя правка результата судьёй за 10 минут (кто правил — не отдаётся)"
+    )
     on_course = UpcomingSerializer(many=True, help_text="Первые в очереди фокусного заезда")
     next = UpcomingSerializer(many=True, help_text="Следующие за ними")
 

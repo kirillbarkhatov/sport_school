@@ -36,3 +36,9 @@ export function getTelegram(): TelegramWebApp | null {
 export function getStartParam(): string | null {
   return getTelegram()?.initDataUnsafe?.start_param || null;
 }
+
+/** Адрес Mini App (t.me/<бот>/<app>) — Django подставляет его в оболочку /live/ (meta tg-app-url). */
+export function telegramAppUrl(): string | null {
+  const content = document.querySelector<HTMLMetaElement>('meta[name="tg-app-url"]')?.content?.trim();
+  return content && /^https:\/\/t\.me\//.test(content) ? content : null;
+}

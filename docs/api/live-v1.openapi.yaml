@@ -141,6 +141,55 @@ paths:
           description: Трансляция закрыта или ещё не опубликована
 components:
   schemas:
+    Correction:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        group_id:
+          type:
+          - integer
+          - 'null'
+        run:
+          type: integer
+          maximum: 2
+          minimum: 1
+        before:
+          allOf:
+          - $ref: '#/components/schemas/RunValue'
+          description: Значение заезда до правки
+        after:
+          allOf:
+          - $ref: '#/components/schemas/RunValue'
+          description: Значение после правки
+        place:
+          type:
+          - integer
+          - 'null'
+          description: Место после правки
+        at:
+          type: string
+          format: date-time
+      required:
+      - after
+      - at
+      - before
+      - birth_year
+      - club
+      - full_name
+      - group_id
+      - place
+      - run
+      - start_number
     Error:
       type: object
       properties:
@@ -312,6 +361,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/LastFinisher'
           - type: 'null'
+        correction:
+          oneOf:
+          - $ref: '#/components/schemas/Correction'
+          - type: 'null'
+          description: Последняя правка результата судьёй за 10 минут (кто правил
+            — не отдаётся)
         on_course:
           type: array
           items:
@@ -323,6 +378,7 @@ components:
             $ref: '#/components/schemas/Upcoming'
           description: Следующие за ними
       required:
+      - correction
       - focus
       - last_finisher
       - next
