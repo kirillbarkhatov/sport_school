@@ -176,7 +176,11 @@ def test_openapi_schema_is_up_to_date():
     generated = SchemaGenerator().get_schema(request=None, public=True)
     committed = yaml.safe_load(Path(settings.BASE_DIR, "docs/api/live-v1.openapi.yaml").read_text(encoding="utf-8"))
     assert set(generated["paths"]) == {
+        "/api/live/v1/events/",
+        "/api/live/v1/search/",
+        "/api/live/v1/schedule/",
         "/api/live/v1/events/{token}/",
+        "/api/live/v1/events/{token}/final/",
         "/api/live/v1/events/{token}/groups/{group_id}/",
         "/api/live/v1/events/{token}/groups/{group_id}/start-list/",
     }

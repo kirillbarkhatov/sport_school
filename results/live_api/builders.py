@@ -264,3 +264,17 @@ def event_detail(snap: Snapshot) -> dict:
         "groups": [group_summary(snap, g) for g in protocol.groups],
         "live": live_state(snap),
     }
+
+
+def final_protocol(snap: Snapshot) -> dict:
+    """Итоговый протокол (B4): все группы с местами, как полная таблица каждой."""
+    event, protocol = snap.event, snap.protocol
+    completed = bool(protocol.groups) and all(g.completed() for g in protocol.groups)
+    return {
+        "title": event.title or protocol.title,
+        "date": protocol.event_date,
+        "status": event.status,
+        "finished": completed or event.status == ResultsEvent.Status.FINISHED,
+        "version": event.version,
+        "groups": [group_table(snap, g) for g in protocol.groups],
+    }

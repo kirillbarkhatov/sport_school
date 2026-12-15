@@ -30,7 +30,13 @@ from organizations.context import organization_context
 from results.models import ResultsEvent
 
 from . import builders
-from .serializers import ErrorSerializer, EventSerializer, GroupTableSerializer, StartListSerializer
+from .serializers import (
+    ErrorSerializer,
+    EventSerializer,
+    FinalProtocolSerializer,
+    GroupTableSerializer,
+    StartListSerializer,
+)
 
 ETAG_BUCKET_SECONDS = 30
 RESPONSE_CACHE_SECONDS = 2 * ETAG_BUCKET_SECONDS
@@ -153,3 +159,17 @@ class StartListView(_GroupView):
         if group.is_single_run:
             run = 1
         return StartListSerializer(builders.start_list(snap, group, run)).data
+
+
+class FinalProtocolView(LiveApiView):
+    @extend_schema(
+        operation_id="live_final_protocol",
+        summary="Итоговый протокол: все группы с местами",
+        parameters=[_IF_NONE_MATCH],
+        responses={200: FinalProtocolSerializer, **_COMMON_RESPONSES},
+    )
+    def get(self, request, token: str):
+        return super().get(request, token)
+
+    def build(self, snap, **kwargs):
+        return FinalProtocolSerializer(builders.final_protocol(snap)).data

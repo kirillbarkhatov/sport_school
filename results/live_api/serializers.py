@@ -120,3 +120,68 @@ class StartListSerializer(serializers.Serializer):
 
 class ErrorSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+# --- B4: каталог трансляций, итоговый протокол, поиск, расписание ---------------------------------
+
+
+class FinalProtocolSerializer(serializers.Serializer):
+    title = serializers.CharField(allow_blank=True)
+    date = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(choices=STATUSES)
+    finished = serializers.BooleanField()
+    version = serializers.IntegerField()
+    groups = GroupTableSerializer(many=True, help_text="Все группы в порядке протокола")
+
+
+class EventListItemSerializer(serializers.Serializer):
+    token = serializers.CharField(help_text="public_token: адрес /live/<token>")
+    title = serializers.CharField(allow_blank=True)
+    date = serializers.CharField(allow_blank=True, help_text="Дата из протокола, как в источнике")
+    status = serializers.ChoiceField(choices=STATUSES)
+    started_at = serializers.DateTimeField(allow_null=True)
+    finished_at = serializers.DateTimeField(allow_null=True)
+    groups = serializers.IntegerField(help_text="Число групп")
+    participants = serializers.IntegerField(help_text="Число участников")
+
+
+class EventListSerializer(serializers.Serializer):
+    live = EventListItemSerializer(many=True, help_text="Идут или на паузе")
+    past = EventListItemSerializer(many=True, help_text="Завершённые, новые сверху")
+
+
+class SearchEventSerializer(serializers.Serializer):
+    token = serializers.CharField()
+    title = serializers.CharField(allow_blank=True)
+    date = serializers.CharField(allow_blank=True)
+
+
+class SearchGroupSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class SearchHitSerializer(AthleteSerializer):
+    event = SearchEventSerializer()
+    group = SearchGroupSerializer()
+
+
+class SearchResultSerializer(serializers.Serializer):
+    query = serializers.CharField(allow_blank=True)
+    hits = SearchHitSerializer(many=True, help_text="Не больше 30, новые трансляции сверху")
+
+
+class ScheduleItemSerializer(serializers.Serializer):
+    title = serializers.CharField()
+    date_start = serializers.DateField(allow_null=True)
+    date_end = serializers.DateField(allow_null=True)
+    venue = serializers.CharField(allow_blank=True)
+    region = serializers.CharField(allow_blank=True)
+    disciplines = serializers.CharField(allow_blank=True, help_text="Как в календаре федерации")
+    official = serializers.BooleanField(allow_null=True)
+    source = serializers.CharField(help_text="Федерация-источник")
+    url = serializers.CharField(allow_blank=True, help_text="Страница соревнования на сайте федерации")
+
+
+class ScheduleSerializer(serializers.Serializer):
+    items = ScheduleItemSerializer(many=True, help_text="С сегодняшнего дня, не больше 60")
