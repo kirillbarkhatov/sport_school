@@ -78,6 +78,16 @@ PLATFORM = {
     "bot.TelegramParticipant",
     "assistant.ServiceAccount",
     "assistant.AssistantSyncLog",
+    # ADR-0002: данные сайтов федераций — общие для платформы, доступ через админку
+    "federations.FedSource",
+    "federations.FedPage",
+    "federations.SyncRun",
+    "federations.Competition",
+    "federations.Race",
+    "federations.Protocol",
+    "federations.RaceResult",
+    "federations.ExternalAthlete",
+    "federations.AthleteIdentifier",
 }
 
 # Наследие online_results_script: организация только ради истории
@@ -100,6 +110,7 @@ PROJECT_APPS = {
     "assistant",
     "api",
     "results",
+    "federations",
 }
 GROUPS = {"ORG_OWNED": ORG_OWNED, "DIRECTORY": DIRECTORY, "PLATFORM": PLATFORM, "LEGACY": LEGACY}
 

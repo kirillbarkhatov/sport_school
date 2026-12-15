@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "assistant",
     "results",
     "organizations",
+    "federations",
 ]
 
 MIDDLEWARE = [
