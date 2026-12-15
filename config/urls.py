@@ -31,12 +31,15 @@ from api.views import (
     OnlineResultsWebhookView,
 )
 from config.health import healthz
+from config.robots import favicon, robots_txt
 from results.spa import live_shell
 
 urlpatterns = [
     # Фронтенд трансляции (ADR-0001): любой путь внутри /live/ — оболочка SPA, маршруты решает клиент.
     re_path(r"^live/(?:.*)$", live_shell, name="live-app"),
     path("healthz/", healthz, name="healthz"),
+    path("robots.txt", robots_txt, name="robots-txt"),
+    path("favicon.ico", favicon, name="favicon"),
     path("api/live/v1/", include("results.live_api.urls", namespace="live_api")),
     path("admin/", admin.site.urls),
     path("", include("organizations.urls", namespace="organizations")),  # R3: /platform/, /org/, /join/
