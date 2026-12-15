@@ -174,34 +174,41 @@ def publish(event_id: int) -> bool:
     if state.focus_group is None:
         return False
     chat_id = event.telegram_channel.chat_id
-    table = render_table(state.focus_group, state.focus_run)
-    finisher = render_finisher(state)
-    link = render_link(event)
+    posts = {"table": render_table(state.focus_group, state.focus_run), "finisher": render_finisher(state)}
+    posts["link"] = render_link(event)
     table_key = f"{state.focus_group.key}|{state.focus_run}"
     changed = False
+
+    def reset_tail(*names: str) -> None:
+        # финиш и ссылка удаляются, чтобы новые встали под таблицей; id обнуляются и сохраняются сразу
+        for name in names:
+            _delete(chat_id, getattr(pub, f"{name}_message_id"))
+            setattr(pub, f"{name}_message_id", None)
+            setattr(pub, f"{name}_hash", "")
+        pub.save()
+
     try:
-        if table_key != pub.table_key or not pub.table_message_id:
-            _delete(chat_id, pub.finisher_message_id)
-            _delete(chat_id, pub.link_message_id)
-            pub.table_message_id = _send(chat_id, table)
-            pub.finisher_message_id = _send(chat_id, finisher)
-            pub.link_message_id = _send(chat_id, link)
+        if table_key != pub.table_key:
+            # новая группа или заезд: старая таблица остаётся в истории канала, хвост публикуется заново
             pub.table_key = table_key
-            pub.table_hash, pub.finisher_hash, pub.link_hash = table.hash, finisher.hash, link.hash
+            pub.table_message_id, pub.table_hash = None, ""
+            reset_tail("finisher", "link")
+        elif not pub.table_message_id and (pub.finisher_message_id or pub.link_message_id):
+            reset_tail("finisher", "link")
+        # Каждый шаг сохраняется сразу: если воркер упадёт посреди публикации, повтор задачи (acks_late)
+        # досылает только недостающие посты и не дублирует уже отправленные (B15).
+        for name, post in posts.items():
+            message_id = getattr(pub, f"{name}_message_id")
+            if not message_id:
+                message_id = _send(chat_id, post)
+            elif post.hash != getattr(pub, f"{name}_hash"):
+                message_id = _edit(chat_id, message_id, post)
+            else:
+                continue
+            setattr(pub, f"{name}_message_id", message_id)
+            setattr(pub, f"{name}_hash", post.hash)
+            pub.save(update_fields=[f"{name}_message_id", f"{name}_hash", "updated_at"])
             changed = True
-        else:
-            if table.hash != pub.table_hash:
-                pub.table_message_id = _edit(chat_id, pub.table_message_id, table)
-                pub.table_hash = table.hash
-                changed = True
-            if finisher.hash != pub.finisher_hash and pub.finisher_message_id:
-                pub.finisher_message_id = _edit(chat_id, pub.finisher_message_id, finisher)
-                pub.finisher_hash = finisher.hash
-                changed = True
-            if link.hash != pub.link_hash and pub.link_message_id:
-                pub.link_message_id = _edit(chat_id, pub.link_message_id, link)
-                pub.link_hash = link.hash
-                changed = True
         pub.published_version = event.version
         pub.last_error = ""
     except TelegramError as exc:

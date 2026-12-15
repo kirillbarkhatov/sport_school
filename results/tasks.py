@@ -11,14 +11,20 @@ def _keys(event_id: int) -> tuple[str, str]:
     return f"results:tg:lock:{event_id}", f"results:tg:pending:{event_id}"
 
 
-@shared_task(ignore_result=True)
-def publish_event_to_telegram(event_id: int) -> None:
+@shared_task(bind=True, ignore_result=True)
+def publish_event_to_telegram(self, event_id: int) -> None:
     """Одна публикация на трансляцию за раз. Изменения во время публикации не теряются: ставится флаг pending,
-    и по окончании задача перезапускается с паузой (лимиты Telegram на редактирование)."""
+    и по окончании задача перезапускается с паузой (лимиты Telegram на редактирование).
+
+    Сбой воркера посреди публикации (B15): задача с acks_late возвращается в очередь с тем же id. Блокировка
+    хранит id задачи, поэтому повтор забирает её сразу, а не ждёт 120 с; публикация досылает только
+    недостающие посты (`telegram.publish` сохраняет каждый шаг).
+    """
     from .telegram import publish
 
     lock_key, pending_key = _keys(event_id)
-    if not cache.add(lock_key, "1", timeout=120):
+    task_id = self.request.id or "sync"
+    if not cache.add(lock_key, task_id, timeout=120) and cache.get(lock_key) != task_id:
         cache.set(pending_key, "1", timeout=300)
         return
     try:
