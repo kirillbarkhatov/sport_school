@@ -63,6 +63,7 @@ DIRECTORY = {
 
 # Платформа: глобальные сущности
 PLATFORM = {
+    "results.LiveFrontendSettings",  # переключатели трансляции для всей платформы (B10, B11)
     "users.User",
     "organizations.Organization",
     "organizations.OrgDomain",

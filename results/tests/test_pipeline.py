@@ -317,7 +317,7 @@ def test_live_fragment_returns_204_when_version_unchanged(manager_client, event)
 
 
 def test_public_page_hidden_for_draft_and_when_disabled(client, event):
-    url = reverse("results:public_live", kwargs={"token": event.public_token})
+    url = reverse("results:public_live", kwargs={"token": event.public_token}) + "?classic=1"
     assert client.get(url).status_code == 410  # черновик: страница честно говорит, что эфир недоступен
     services.set_status(event.pk, ResultsEvent.Status.RUNNING)
     assert client.get(url).status_code == 200

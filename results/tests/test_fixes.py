@@ -250,7 +250,9 @@ def test_open_public_tab_sees_revoked_access_and_draft(client, event):
 def test_finished_event_shows_final_results_not_coming_soon(client, event):
     services.ingest_snapshot(event.pk, protocols.format_a_two_runs(), now=T0)
     services.set_status(event.pk, ResultsEvent.Status.FINISHED)
-    html = client.get(reverse("results:public_live", kwargs={"token": event.public_token})).content.decode()
+    html = client.get(
+        reverse("results:public_live", kwargs={"token": event.public_token}) + "?classic=1"
+    ).content.decode()
     assert "Итоговые результаты" in html and "скоро начнётся" not in html and "Сейчас:" not in html
 
 

@@ -477,7 +477,7 @@ def test_d17_graduate_reads_only_own_family_history(graduate_world, client, sett
     assert client.post(apply_url, {}).status_code == 403
     assert client.post(reverse("members:family_update", kwargs={"pk": g["own"].pk}), {}).status_code == 403
     # публичные страницы и выход доступны
-    public = reverse("results:public_live", kwargs={"token": g["event"].public_token})
+    public = reverse("results:public_live", kwargs={"token": g["event"].public_token}) + "?classic=1"
     assert client.get(public).status_code != 302
     assert client.get(reverse("healthz")).status_code == 200
 
