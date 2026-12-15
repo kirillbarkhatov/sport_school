@@ -3,7 +3,7 @@
 В канале поддерживается «хвост» из трёх постов:
   1. таблица текущей группы и заезда — редактируется на месте;
   2. последний финишировавший — редактируется;
-  3. ссылка на live-страницу.
+  3. ссылка на live-страницу (с кнопкой «Открыть трансляцию» в Mini App, если включена в настройках).
 При смене группы/заезда старая таблица остаётся в истории канала, а новая таблица, финиш и ссылка
 публикуются заново (финиш и ссылка удаляются и пересоздаются, чтобы оставаться внизу).
 """
@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.urls import reverse
-from telegram import Bot
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, TelegramError
 
-from .models import ResultsEvent, TelegramPublication
+from .models import LiveFrontendSettings, ResultsEvent, TelegramPublication
+from .spa import telegram_app_url
 from .state import GroupView, LiveState, build_state
 
 logger = logging.getLogger(__name__)
@@ -33,10 +34,18 @@ COLUMNS = (("Мс", 2, "r"), ("Ст№", 3, "r"), ("ФамИ", 6, "l"), ("1 з."
 @dataclass(frozen=True)
 class Post:
     text: str
+    button: tuple[str, str] | None = None  # (текст, url) — кнопка под постом
 
     @property
     def hash(self) -> str:
-        return hashlib.sha256(self.text.encode()).hexdigest()
+        extra = f"\n[{self.button[0]}]({self.button[1]})" if self.button else ""
+        return hashlib.sha256((self.text + extra).encode()).hexdigest()
+
+    @property
+    def reply_markup(self) -> InlineKeyboardMarkup | None:
+        if not self.button:
+            return None
+        return InlineKeyboardMarkup([[InlineKeyboardButton(self.button[0], url=self.button[1])]])
 
 
 def short_name(full_name: str) -> str:
@@ -87,8 +96,16 @@ def public_url(event: ResultsEvent) -> str:
     return f"{base}{reverse('results:public_live', kwargs={'token': event.public_token})}"
 
 
+def mini_app_url(event: ResultsEvent) -> str:
+    """Прямая ссылка на Mini App с трансляцией: t.me/<бот>/<app>?startapp=<токен>; пусто, если бот не задан."""
+    app = telegram_app_url()
+    return f"{app}?startapp={event.public_token}" if app else ""
+
+
 def render_link(event: ResultsEvent) -> Post:
-    return Post(f'<a href="{html.escape(public_url(event), quote=True)}">Онлайн-результаты: открыть протокол</a>')
+    text = f'<a href="{html.escape(public_url(event), quote=True)}">Онлайн-результаты: открыть протокол</a>'
+    url = mini_app_url(event) if LiveFrontendSettings.load().telegram_button else ""
+    return Post(text, ("Открыть трансляцию", url) if url else None)
 
 
 # --- Вызовы Bot API (python-telegram-bot асинхронный) ---------------------------------------------
@@ -101,7 +118,12 @@ async def _call(method: str, **kwargs):
 
 def _send(chat_id: int, post: Post) -> int:
     message = async_to_sync(_call)(
-        "send_message", chat_id=chat_id, text=post.text, parse_mode=ParseMode.HTML, disable_web_page_preview=True
+        "send_message",
+        chat_id=chat_id,
+        text=post.text,
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+        reply_markup=post.reply_markup,
     )
     return int(message.message_id)
 
@@ -116,6 +138,7 @@ def _edit(chat_id: int, message_id: int, post: Post) -> int:
             text=post.text,
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
+            reply_markup=post.reply_markup,
         )
     except BadRequest as exc:
         text = str(exc).lower()
