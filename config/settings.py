@@ -459,6 +459,12 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        # Алерты трансляции (A6): воркер не отвечает, посты в канал не доходят — в чат журнала.
+        "results.alerts": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "online_results.telemetry": {
             "handlers": ["online_results_telemetry_file"],
             "level": "INFO",
@@ -477,6 +483,7 @@ if BOT_TOKEN and TELEGRAM_LOG_CHAT_ID:
     LOGGING["loggers"]["django"]["handlers"].append("telegram")
     LOGGING["loggers"]["auth.telegram"]["handlers"].append("telegram")
     LOGGING["loggers"]["bot.telegram"]["handlers"].append("telegram")
+    LOGGING["loggers"]["results.alerts"]["handlers"].append("telegram")
 
 
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
@@ -486,6 +493,10 @@ CELERY_BEAT_SCHEDULE_FILENAME = os.getenv("CELERY_BEAT_SCHEDULE_FILENAME", "/tmp
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_BEAT_SCHEDULE = {
+    "results-watchdog": {
+        "task": "results.watchdog",
+        "schedule": 30.0,
+    },
     "ensure-monthly-contract-services": {
         "task": "school.tasks.ensure_monthly_contract_services",
         "schedule": crontab(hour=3, minute=0),

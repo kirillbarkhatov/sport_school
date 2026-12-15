@@ -46,3 +46,11 @@ def enqueue_publication(event_id: int) -> None:
         publish_event_to_telegram.delay(event_id)
     except Exception:  # брокер недоступен — трансляция не должна падать
         logger.exception("results: не удалось поставить публикацию в очередь event=%s", event_id)
+
+
+@shared_task(name="results.watchdog", ignore_result=True)
+def results_watchdog_task() -> int:
+    """A6: раз в 30 с — воркер трансляций жив, посты в канал доходят. Возвращает число отправленных алертов."""
+    from .watchdog import check
+
+    return len(check())

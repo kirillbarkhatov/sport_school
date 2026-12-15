@@ -20,6 +20,7 @@ from .models import ResultsEvent
 from .services import TickResult, clear_error, ingest_snapshot, recompute, record_error, set_status
 from .sources import SourceConfigError, SourceError, build_source
 from .tasks import enqueue_publication
+from .watchdog import heartbeat
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ class Supervisor:
 
     def scan(self) -> None:
         close_old_connections()
+        heartbeat()  # A6: отметка для проверки «воркер жив»
         # супервизор платформенный: видит трансляции всех организаций
         active = set(ResultsEvent.all_objects.filter(status=ResultsEvent.Status.RUNNING).values_list("pk", flat=True))
         for event_id in active:
