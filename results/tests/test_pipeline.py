@@ -378,6 +378,61 @@ def test_telegram_link_post_gets_mini_app_button_by_flag(tg_event, settings):
         assert buttons(link_edit[0]) == [[("Открыть трансляцию", f"https://t.me/test_bot/live?startapp={token}")]]
 
 
+class _WorkerKilled(BaseException):
+    """Как SIGKILL воркера: не Exception, обработчики задачи его не ловят."""
+
+
+def test_telegram_worker_crash_mid_publication_no_duplicate_posts(tg_event):
+    """B15: воркер упал после отправки таблицы и финиша; повтор задачи досылает только ссылку."""
+    from results.telegram import publish
+
+    sends = []
+    counter = iter(range(100, 200))
+    state_at_crash = {}
+
+    def crashing_send(chat_id, post):
+        if len(sends) == 2:
+            pub = TelegramPublication.objects.get(event=tg_event)
+            state_at_crash.update(table=pub.table_message_id, finisher=pub.finisher_message_id)
+            raise _WorkerKilled
+        sends.append("send_message")
+        return next(counter)
+
+    services.ingest_snapshot(tg_event.pk, _sheets(), now=T0)
+    with patch("results.telegram._send", crashing_send), pytest.raises(_WorkerKilled):
+        publish(tg_event.pk)
+    # отправленное уже записано в базу до сбоя — без завершения задачи
+    assert state_at_crash == {"table": 100, "finisher": 101}
+
+    async def ok_call(method, **kwargs):
+        sends.append(method)
+        return SimpleNamespace(message_id=next(counter))
+
+    with patch("results.telegram._call", ok_call):
+        publish(tg_event.pk)  # повторная доставка той же задачи
+        publish(tg_event.pk)  # и ещё одна — уже ничего не делает
+    assert sends == ["send_message", "send_message", "send_message"]
+    pub = TelegramPublication.objects.get(event=tg_event)
+    assert (pub.table_message_id, pub.finisher_message_id, pub.link_message_id) == (100, 101, 102)
+    assert pub.published_version == ResultsEvent.objects.get(pk=tg_event.pk).version
+
+
+def test_redelivered_task_takes_over_its_own_lock(tg_event):
+    from django.core.cache import cache
+
+    from results import tasks
+
+    lock_key, pending_key = tasks._keys(tg_event.pk)
+    with patch("results.telegram.publish") as publish:
+        cache.set(lock_key, "task-1", timeout=120)  # блокировка от упавшего выполнения той же задачи
+        tasks.publish_event_to_telegram.apply(args=(tg_event.pk,), task_id="task-1")
+        assert publish.call_count == 1 and cache.get(lock_key) is None
+        cache.set(lock_key, "task-2", timeout=120)  # идёт другая публикация — эта ставит pending
+        tasks.publish_event_to_telegram.apply(args=(tg_event.pk,), task_id="task-3")
+        assert publish.call_count == 1 and cache.get(pending_key) == "1"
+    cache.delete_many([lock_key, pending_key])
+
+
 def test_telegram_cycle_send_then_edit_then_rotate(tg_event):
     from results.telegram import publish
 
