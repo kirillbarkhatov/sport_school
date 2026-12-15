@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { event, start11run1, start11run2, table11 } from "./fixtures";
+import { catalog, event, final, schedule, searchHits, start11run1, start11run2, table11 } from "./fixtures";
 
 type Route = (url: URL) => { status: number; body?: unknown; etag?: string } | undefined;
 
@@ -18,6 +18,13 @@ export function installFakeApi(override?: Route) {
     const custom = override?.(url);
     if (custom) return json(custom.status, custom.body, custom.etag);
     const p = url.pathname;
+    if (p === "/api/live/v1/events/") return json(200, catalog);
+    if (p === "/api/live/v1/schedule/") return json(200, schedule);
+    if (p === "/api/live/v1/search/") {
+      const q = url.searchParams.get("q") ?? "";
+      return json(200, { query: q, hits: searchHits.filter((h) => h.full_name.toLowerCase().includes(q.toLowerCase())) });
+    }
+    if (p === "/api/live/v1/events/tok/final/") return json(200, final, '"f42"');
     if (p === "/api/live/v1/events/tok/") return json(200, event, '"v42"');
     if (p === "/api/live/v1/events/tok/groups/11/") return json(200, table11, '"t42"');
     if (p === "/api/live/v1/events/tok/groups/11/start-list/")

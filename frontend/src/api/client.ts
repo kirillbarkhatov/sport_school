@@ -13,6 +13,13 @@ export type TableRow = components["schemas"]["TableRow"];
 export type StartList = components["schemas"]["StartList"];
 export type StartRow = components["schemas"]["StartRow"];
 export type RunValue = components["schemas"]["RunValue"];
+export type FinalProtocol = components["schemas"]["FinalProtocol"];
+export type EventList = components["schemas"]["EventList"];
+export type EventListItem = components["schemas"]["EventListItem"];
+export type SearchResult = components["schemas"]["SearchResult"];
+export type SearchHit = components["schemas"]["SearchHit"];
+export type Schedule = components["schemas"]["Schedule"];
+export type ScheduleItem = components["schemas"]["ScheduleItem"];
 
 export const API_BASE = "/api/live/v1";
 
@@ -57,6 +64,10 @@ export class LiveApi {
     return this.get<GroupTable>(`/events/${this.token}/groups/${groupId}/`, signal);
   }
 
+  final(signal?: AbortSignal): Promise<Fetched<FinalProtocol>> {
+    return this.get<FinalProtocol>(`/events/${this.token}/final/`, signal);
+  }
+
   startList(groupId: number, run?: 1 | 2, signal?: AbortSignal): Promise<Fetched<StartList>> {
     const query = run ? `?run=${run}` : "";
     return this.get<StartList>(`/events/${this.token}/groups/${groupId}/start-list/${query}`, signal);
@@ -84,4 +95,19 @@ export class LiveApi {
     if (etag) this.cache.set(path, { etag, data });
     return { data, etag, changed: true };
   }
+}
+
+/** Каталог (B4): без токена трансляции, организация — по домену сайта. */
+export async function fetchCatalog<T>(
+  path: "/events/" | "/schedule/" | `/search/?q=${string}`,
+  signal?: AbortSignal,
+  fetchImpl: FetchLike = (input, init) => fetch(input, init),
+): Promise<T> {
+  const response = await fetchImpl(API_BASE + path, {
+    headers: { Accept: "application/json" },
+    signal,
+    credentials: "omit",
+  });
+  if (!response.ok) throw new LiveApiError(response.status, response.statusText);
+  return (await response.json()) as T;
 }

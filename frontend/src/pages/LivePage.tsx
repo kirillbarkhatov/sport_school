@@ -129,9 +129,15 @@ export function LivePage() {
         <Link className="btn" to={`table/${group.id}`}>
           Полная таблица
         </Link>
-        <Link className="btn btn-ghost" to={`start/${group.id}`}>
-          Стартовый порядок
-        </Link>
+        {event.finished ? (
+          <Link className="btn btn-ghost" to="final">
+            Итоговый протокол
+          </Link>
+        ) : (
+          <Link className="btn btn-ghost" to={`start/${group.id}`}>
+            Стартовый порядок
+          </Link>
+        )}
       </div>
     </main>
   );

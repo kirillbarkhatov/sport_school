@@ -25,9 +25,11 @@ describe("App", () => {
     expect(calls[0]).toBe("/api/live/v1/events/tok/");
   });
 
-  it("без токена — сообщение «не найдена»", () => {
+  it("без токена — расписание", async () => {
+    installFakeApi();
     renderAt("/");
-    expect(screen.getByRole("heading")).toHaveTextContent("Трансляция не найдена");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Расписание");
+    expect(await screen.findByRole("region", { name: "Ближайшие старты" })).toBeInTheDocument();
   });
 
   it("в Telegram переходит по startapp", async () => {

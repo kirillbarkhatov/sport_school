@@ -112,7 +112,7 @@ describe("экран 15 Live в браузере", () => {
     installFakeApi();
     renderAt("/tok");
     await screen.findByRole("region", { name: "Последний финиш" });
-    expect(screen.getByRole("link", { name: /Онлайн-результаты/ })).toHaveAttribute("href", "/tok");
+    expect(screen.getByRole("link", { name: /Онлайн-результаты/ })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: /Открыть в Telegram/ })).toHaveAttribute(
       "href",
       "https://t.me/test_bot/live?startapp=tok",
