@@ -1,7 +1,13 @@
-"""Админка данных федераций: просмотр. Запуск и перезапуск сбора — C7."""
+"""Админка данных федераций: просмотр, запуск и перезапуск сбора (C7).
 
-from django.contrib import admin
+Действия над источником ставят запуск в очередь Celery; ход, счётчики и журнал — в «Запусках сбора».
+Права — как у остальной админки (персонал платформы): данные федераций общие, не данные организации.
+"""
 
+from django.contrib import admin, messages
+from django.utils import timezone
+
+from . import sync
 from .models import (
     AthleteIdentifier,
     Competition,
@@ -13,17 +19,59 @@ from .models import (
     RaceResult,
     SyncRun,
 )
+from .tasks import enqueue
+
+
+def _launch(modeladmin, request, sources, scope, **params):
+    started = []
+    for source in sources:
+        if sync.active_run_exists(source):
+            modeladmin.message_user(request, f"{source.code}: уже идёт запуск — дождитесь окончания", messages.WARNING)
+            continue
+        run = sync.start_run(source, scope, params={k: v for k, v in params.items() if v})
+        enqueue(run)
+        started.append(f"#{run.pk} {source.code}")
+    if started:
+        modeladmin.message_user(request, f"Поставлено в очередь: {', '.join(started)}", messages.SUCCESS)
+
+
+def _season() -> str:
+    today = timezone.localdate()
+    first = today.year if today.month >= 7 else today.year - 1
+    return f"{first}-{first + 1}"
 
 
 @admin.register(FedSource)
 class FedSourceAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "base_url", "is_active", "blocked_until")
+    list_display = ("code", "name", "base_url", "is_active", "blocked_until", "blocked_reason")
     list_filter = ("is_active",)
+    actions = ("run_calendar", "run_competitions", "run_protocols", "run_reparse", "unblock")
+
+    @admin.action(description="Запустить: календарь")
+    def run_calendar(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.CALENDAR, force=True)
+
+    @admin.action(description="Запустить: карточки соревнований текущего сезона")
+    def run_competitions(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.COMPETITIONS, season=_season())
+
+    @admin.action(description="Запустить: новые протоколы текущего сезона")
+    def run_protocols(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.PROTOCOLS, season=_season())
+
+    @admin.action(description="Разобрать заново из сохранённого HTML (без обращения к сайту)")
+    def run_reparse(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.REPARSE)
+
+    @admin.action(description="Снять остановку (403/429/CAPTCHA) — только если причина устранена")
+    def unblock(self, request, queryset):
+        updated = queryset.update(blocked_until=None, blocked_reason="")
+        self.message_user(request, f"Остановка снята: {updated}", messages.SUCCESS)
 
 
 @admin.register(FedPage)
 class FedPageAdmin(admin.ModelAdmin):
-    list_display = ("url", "source", "kind", "status_code", "fetched_at", "changed_at", "parsed_at")
+    list_display = ("url", "source", "kind", "status_code", "fetched_at", "changed_at", "parsed_at", "parse_error")
     list_filter = ("source", "kind", "status_code")
     search_fields = ("url",)
     exclude = ("html_gz",)
@@ -32,8 +80,29 @@ class FedPageAdmin(admin.ModelAdmin):
 
 @admin.register(SyncRun)
 class SyncRunAdmin(admin.ModelAdmin):
-    list_display = ("id", "source", "scope", "status", "dry_run", "created_at", "started_at", "finished_at")
+    list_display = ("id", "source", "scope", "status", "dry_run", "counters", "created_at", "finished_at")
     list_filter = ("source", "scope", "status", "dry_run")
+    readonly_fields = (
+        "source", "scope", "status", "params", "dry_run", "counters", "error", "log", "task_id", "retry_of",
+        "created_at", "started_at", "finished_at",
+    )  # fmt: skip
+    actions = ("restart",)
+
+    def has_add_permission(self, request):
+        return False  # запуск — действием над источником
+
+    @admin.action(description="Перезапустить с теми же параметрами")
+    def restart(self, request, queryset):
+        started = []
+        for run in queryset.select_related("source"):
+            if sync.active_run_exists(run.source):
+                self.message_user(request, f"{run.source.code}: уже идёт запуск", messages.WARNING)
+                continue
+            new = sync.retry(run)
+            enqueue(new)
+            started.append(f"#{new.pk}")
+        if started:
+            self.message_user(request, f"Поставлено в очередь: {', '.join(started)}", messages.SUCCESS)
 
 
 class RaceInline(admin.TabularInline):
@@ -62,7 +131,7 @@ class RaceAdmin(admin.ModelAdmin):
 @admin.register(Protocol)
 class ProtocolAdmin(admin.ModelAdmin):
     list_display = ("title", "competition", "race", "version", "rows_count", "parsed_at")
-    list_filter = ("source",)
+    list_filter = ("source", "competition__season", "race__discipline")
     search_fields = ("title", "competition__title")
     raw_id_fields = ("competition", "race", "page")
 
@@ -70,7 +139,7 @@ class ProtocolAdmin(admin.ModelAdmin):
 @admin.register(RaceResult)
 class RaceResultAdmin(admin.ModelAdmin):
     list_display = ("protocol", "version", "place", "name_raw", "team", "status", "total_ms", "points")
-    list_filter = ("status", "protocol__source")
+    list_filter = ("status", "protocol__source", "protocol__competition__season")
     search_fields = ("name_raw", "team")
     raw_id_fields = ("protocol", "athlete")
 
