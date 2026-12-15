@@ -9,6 +9,11 @@
 по итогу и попыткам, незачётные (DNS/DNF/DSQ) с попыткой, в которой получен статус. Из даты рождения
 сохраняется только год, контакты и документы в протоколе не публикуются.
 
+Каталог спортсменов (`/sportsmeny/`, C8): строки `.sprt_item` — ФИО со ссылкой на профиль, регион, код СПб,
+год рождения, пол, клуб; следующая страница — ссылка `modern-page-next`. Карточка спортсмена (`/sportsmeny/<id>/`):
+ФИО, код СПб, год рождения, клуб и ссылки на протоколы его стартов. Разряд, категория, фото и товарищи по
+команде не извлекаются — для связи с результатами они не нужны.
+
 Карточка (`/kalendar-i-rezultaty/<id>/`): название, даты, место, регион, статус, № ЕКП, категория и протоколы,
 сгруппированные по дню и дисциплине. Имена судей и призёров не извлекаются: для данных федерации они не нужны,
 результаты берутся из протоколов (C5).
@@ -22,6 +27,9 @@ from urllib.parse import parse_qs, urljoin, urlparse
 from lxml import html as lxml_html
 
 from federations.parsers.base import (
+    AthleteCard,
+    AthleteListPage,
+    AthleteRecord,
     CompetitionCard,
     CompetitionRecord,
     ParseError,
@@ -470,3 +478,98 @@ def parse_protocol(content: str | bytes, url: str) -> ParseResult[ProtocolData]:
         )
     )
     return result
+
+
+# --- Каталог и карточка спортсмена (C8) ----------------------------------------------------------
+
+
+def _athlete_id(url: str) -> str:
+    m = PROFILE_PATH.search(urlparse(url).path)
+    return m.group(1) if m else ""
+
+
+def _code(text: str) -> str:
+    value = clean(text)
+    return value if re.search(r"\d", value) else ""  # «—» и пустое — кода нет
+
+
+def _gender(text: str) -> str:
+    return {"м": "M", "ж": "F"}.get(clean(text).lower()[:1], "")
+
+
+def parse_athlete_list(content: str | bytes, url: str) -> AthleteListPage:
+    """Страница каталога. Нет списка спортсменов — `ParseError` (пустая страница каталога тоже список)."""
+    doc = _doc(content)
+    lists = doc.xpath(f"//*[{_cls('sportsmen_list')}]")
+    if not lists:
+        raise ParseError("На странице нет каталога спортсменов (.sportsmen_list)")
+    athletes = []
+    for item in lists[0].xpath(f".//*[{_cls('sprt_item')}]"):
+
+        def col(name: str, item=item):
+            nodes = item.xpath(f".//*[{_cls(name)}]")
+            return nodes[0] if nodes else None
+
+        name_col = col("sprt_name_col")
+        link = next(iter(name_col.xpath(".//a[@href]")), None) if name_col is not None else None
+        if link is None:
+            continue
+        profile = urljoin(url, link.get("href"))
+        external_id = _athlete_id(profile)
+        name = clean(link.text_content())
+        if not external_id or not name:
+            continue
+        year = clean(col("sprt_birthyear_col").text_content()) if col("sprt_birthyear_col") is not None else ""
+        spb = _code(col("sprt_spb_col").text_content()) if col("sprt_spb_col") is not None else ""
+        athletes.append(
+            AthleteRecord(
+                external_id=external_id,
+                profile_url=profile,
+                full_name=name,
+                birth_year=int(year) if re.fullmatch(r"(19|20)\d\d", year) else None,
+                gender=_gender(col("sprt_gender_col").text_content()) if col("sprt_gender_col") is not None else "",
+                team=clean(col("sprt_club_col").text_content()) if col("sprt_club_col") is not None else "",
+                region=clean(col("sprt_region_col").text_content()) if col("sprt_region_col") is not None else "",
+                identifiers=(("spb", spb),) if spb else (),
+            )
+        )
+    nxt = doc.xpath(f"//*[{_cls('modern-page-navigation')}]//a[{_cls('modern-page-next')}]/@href")
+    total = clean("".join(doc.xpath(f"//*[{_cls('sp-count')}]/b//text()")))
+    return AthleteListPage(
+        athletes=tuple(athletes),
+        next_url=urljoin(url, nxt[0]) if nxt else "",
+        total=int(total) if total.isdigit() else None,
+    )
+
+
+def parse_athlete(content: str | bytes, url: str) -> AthleteCard:
+    """Карточка спортсмена. Нет имени — `ParseError`."""
+    doc = _doc(content)
+    external_id = _athlete_id(url)
+    name = clean("".join(doc.xpath(f"//section[{_cls('hero')}]//h1//text()")))
+    if not external_id or not name:
+        raise ParseError(f"Не похоже на карточку спортсмена: {url}")
+    facts = {
+        clean(dt.text_content()).lower(): clean("".join(dt.xpath("following-sibling::dd[1]//text()")))
+        for dt in doc.xpath(f"//dl[{_cls('kv')}]//dt")
+    }
+    year = next((v for k, v in facts.items() if k.startswith("год рожд")), "")
+    team = next((v for k, v in facts.items() if k in ("клуб", "команда", "школа")), "")
+    spb = _code("".join(doc.xpath(f"//*[{_cls('bib')}]//*[{_cls('num')}]//text()")))
+    protocols = []
+    for href in doc.xpath(f"//section[{_cls('res')}]//a[@href]/@href"):
+        if _protocol_id(href):
+            full = urljoin(url, href)
+            if full not in protocols:
+                protocols.append(full)
+    return AthleteCard(
+        athlete=AthleteRecord(
+            external_id=external_id,
+            profile_url=url,
+            full_name=name,
+            birth_year=int(year) if re.fullmatch(r"(19|20)\d\d", year) else None,
+            team=team,
+            identifiers=(("spb", spb),) if spb else (),
+        ),
+        protocol_urls=tuple(protocols),
+    )

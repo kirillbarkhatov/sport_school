@@ -5,7 +5,8 @@
 - competitions — карточки соревнований (fgsspb), ссылки — из календаря, сохранённого в базе;
 - protocols — протоколы по ссылкам из карточек; по умолчанию только ещё не разобранные;
 - reparse — разбор сохранённого HTML без обращения к сайту (после исправления парсера);
-- athletes — каталог спортсменов (C8, пока не поддерживается).
+- athletes — каталог спортсменов (fgsspb, C8): страницы каталога по ссылке «След.», затем связь строк протоколов
+  по кодам; с `cards` — ещё карточки спортсменов (не больше `limit`) и связь по протоколам из карточки.
 
 Параметр `days` у competitions и protocols — только «текущие старты»: начало не раньше `days` дней назад и
 не позже завтрашнего дня. Так их собирает расписание (C9, `federations/schedule.py`).
@@ -46,6 +47,12 @@ class Adapter:
     parse_calendar: Callable
     parse_card: Callable | None = None
     parse_protocol: Callable | None = None
+    athletes_path: str = ""
+    parse_athlete_list: Callable | None = None
+    parse_athlete: Callable | None = None
+
+
+MAX_ATHLETE_PAGES = 200  # предохранитель от зацикленной пагинации
 
 
 ADAPTERS = {
@@ -54,6 +61,9 @@ ADAPTERS = {
         parse_calendar=fgsspb.parse_calendar,
         parse_card=fgsspb.parse_card,
         parse_protocol=fgsspb.parse_protocol,
+        athletes_path="/sportsmeny/",
+        parse_athlete_list=fgsspb.parse_athlete_list,
+        parse_athlete=fgsspb.parse_athlete,
     ),
     "ski47": Adapter(calendar_path="/календарь/", parse_calendar=ski47.parse_calendar),
 }
@@ -244,18 +254,53 @@ class Runner:
                 self.counters["import_errors"] += 1
                 self.note(str(exc))
 
+    def scope_athletes(self) -> None:
+        if self.adapter.parse_athlete_list is None:
+            raise SyncNotSupported(f"У источника {self.source.code} нет каталога спортсменов")
+        url, seen, found = urljoin(self.source.base_url, self.adapter.athletes_path), set(), []
+        while url and url not in seen and len(seen) < MAX_ATHLETE_PAGES:
+            seen.add(url)
+            page, _changed = self.fetch_page(url, FedPage.Kind.ATHLETE_LIST)
+            listing = self._parsed(page, self.adapter.parse_athlete_list)
+            if listing is None:
+                break
+            self.counters["items_found"] += len(listing.athletes)
+            found.extend(listing.athletes)
+            if not self.run.dry_run:
+                self._add_stats(importer.import_athletes(self.source, listing.athletes))
+            url = listing.next_url
+        self.note(f"каталог: {len(seen)} стр., {len(found)} спортсменов")
+        if self.run.params.get("cards") and self.adapter.parse_athlete:
+            for record in found[: self._limit()]:
+                page, changed = self.try_fetch(record.profile_url, FedPage.Kind.ATHLETE)
+                if page:
+                    self.import_athlete_page(page)
+        if not self.run.dry_run:
+            self._add_stats(importer.link_by_identifiers(self.source))
+
+    def import_athlete_page(self, page: FedPage) -> None:
+        card = self._parsed(page, self.adapter.parse_athlete)
+        if card is not None and not self.run.dry_run:
+            self._add_stats(importer.import_athlete_card(self.source, card))
+
     def scope_reparse(self) -> None:
         """Разбор сохранённого HTML без сети; kinds — какие страницы (по умолчанию все)."""
         handlers = {
             FedPage.Kind.CALENDAR: self.import_calendar_page,
             FedPage.Kind.COMPETITION: self.import_card_page if self.adapter.parse_card else None,
             FedPage.Kind.PROTOCOL: self.import_protocol_page if self.adapter.parse_protocol else None,
+            FedPage.Kind.ATHLETE: self.import_athlete_page if self.adapter.parse_athlete else None,
         }
         kinds = self.run.params.get("kinds") or [k for k, h in handlers.items() if h]
         pages = FedPage.objects.filter(source=self.source, kind__in=kinds).exclude(html_gz=None)
         if self.run.params.get("errors_only"):
             pages = pages.exclude(parse_error="")
-        order = {FedPage.Kind.CALENDAR: 0, FedPage.Kind.COMPETITION: 1, FedPage.Kind.PROTOCOL: 2}
+        order = {
+            FedPage.Kind.CALENDAR: 0,
+            FedPage.Kind.COMPETITION: 1,
+            FedPage.Kind.PROTOCOL: 2,
+            FedPage.Kind.ATHLETE: 3,
+        }
         for page in sorted(pages[: self._limit()], key=lambda p: (order.get(p.kind, 9), p.pk)):
             handler = handlers.get(page.kind)
             if handler:
@@ -284,8 +329,8 @@ class Runner:
         self.note(f"старт: {run.get_scope_display()}{' (без записи в базу)' if run.dry_run else ''}")
         try:
             handler = getattr(self, f"scope_{run.scope}", None)
-            if handler is None or run.scope == SyncRun.Scope.ATHLETES:
-                raise SyncNotSupported("Каталог спортсменов — задача C8, пока не поддерживается")
+            if handler is None:
+                raise SyncNotSupported(f"Область {run.scope} не поддерживается")
             handler()
         except SourceBlocked as exc:
             until = timezone.now() + (timedelta(seconds=exc.retry_after) if exc.retry_after else DEFAULT_BLOCK)

@@ -125,6 +125,37 @@ class ProtocolData:
     raw: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class AthleteRecord:
+    """Спортсмен из каталога или карточки (C8): только то, что нужно для связи с результатами."""
+
+    external_id: str
+    profile_url: str
+    full_name: str
+    birth_year: int | None = None
+    gender: str = ""
+    team: str = ""
+    region: str = ""
+    identifiers: tuple[tuple[str, str], ...] = ()  # (kind, value): spb, ruscode, fis
+
+
+@dataclass(frozen=True)
+class AthleteListPage:
+    """Страница каталога спортсменов и ссылка на следующую (пагинация — только по ссылкам со страницы)."""
+
+    athletes: tuple[AthleteRecord, ...]
+    next_url: str = ""
+    total: int | None = None
+
+
+@dataclass(frozen=True)
+class AthleteCard:
+    """Карточка спортсмена: его данные и ссылки на протоколы, где он выступал."""
+
+    athlete: AthleteRecord
+    protocol_urls: tuple[str, ...] = ()
+
+
 @dataclass
 class ParseResult[T]:
     items: list[T] = field(default_factory=list)

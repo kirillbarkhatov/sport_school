@@ -130,6 +130,7 @@ def test_prod_beat_has_schedule_and_flag_removes_it():
     assert beat() == {
         "federations-calendar": ["federations.scheduled_sync", ["calendar"]],
         "federations-current": ["federations.scheduled_sync", ["current"]],
+        "federations-athletes": ["federations.scheduled_sync", ["athletes"]],
     }
     assert beat(FEDERATIONS_SYNC_SCHEDULE_ENABLED="False") == {}
     assert beat(STAGING_MODE="True") == {}

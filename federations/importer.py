@@ -6,6 +6,10 @@
 - Протокол версионируется: если разобранные строки отличаются от текущей версии (по хешу), создаётся новая
   версия строк, старые остаются в базе.
 - Каждый вызов — одна транзакция.
+- Спортсмены (C8): каталог обновляет `ExternalAthlete` и коды; строка протокола связывается со спортсменом по
+  ссылке на профиль (при импорте протокола), по коду (СПб, Рускод, FIS — если код ровно у одного спортсмена) или
+  по карточке спортсмена (протокол из его карточки и ровно одна непривязанная строка с тем же ФИО).
+  Неоднозначное совпадение не связывается.
 """
 
 from __future__ import annotations
@@ -28,7 +32,15 @@ from federations.models import (
     Race,
     RaceResult,
 )
-from federations.parsers.base import CompetitionCard, CompetitionRecord, ProtocolData, ProtocolRef, RaceRecord
+from federations.parsers.base import (
+    AthleteCard,
+    AthleteRecord,
+    CompetitionCard,
+    CompetitionRecord,
+    ProtocolData,
+    ProtocolRef,
+    RaceRecord,
+)
 
 COMPETITION_FIELDS = (
     "url",
@@ -58,6 +70,7 @@ class ImportStats:
     unchanged: int = 0
     versions: int = 0  # новые версии протоколов
     rows: int = 0  # строк результатов записано
+    linked: int = 0  # строк результатов связано со спортсменом (C8)
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -65,13 +78,14 @@ class ImportStats:
         return self.created + self.updated + self.versions
 
     def add(self, other: ImportStats) -> ImportStats:
-        for name in ("created", "updated", "unchanged", "versions", "rows"):
+        for name in ("created", "updated", "unchanged", "versions", "rows", "linked"):
             setattr(self, name, getattr(self, name) + getattr(other, name))
         self.warnings.extend(other.warnings)
         return self
 
     def as_dict(self) -> dict:
-        return {k: getattr(self, k) for k in ("created", "updated", "unchanged", "versions", "rows")}
+        data = {k: getattr(self, k) for k in ("created", "updated", "unchanged", "versions", "rows")}
+        return {**data, "linked": self.linked} if self.linked else data
 
 
 def _jsonable(value):
@@ -292,4 +306,88 @@ def import_protocol(source: FedSource, data: ProtocolData, *, page: FedPage | No
     protocol.save()
     stats.versions += 1
     stats.rows += len(results)
+    return stats
+
+
+# --- Спортсмены (C8) -----------------------------------------------------------------------------
+
+LINK_KINDS = (AthleteIdentifier.Kind.SPB, AthleteIdentifier.Kind.RUSCODE, AthleteIdentifier.Kind.FIS)
+
+
+def _norm_name(name: str) -> str:
+    return " ".join(name.replace("ё", "е").replace("Ё", "Е").lower().split())
+
+
+def _save_athlete(source: FedSource, record: AthleteRecord, stats: ImportStats) -> ExternalAthlete:
+    athlete = _upsert(
+        ExternalAthlete,
+        {"source": source, "external_id": record.external_id},
+        {
+            "profile_url": record.profile_url,
+            "full_name": record.full_name[:300],
+            "birth_year": record.birth_year,
+            "gender": record.gender,
+            "team": record.team[:300],
+            "region": record.region[:100],
+        },
+        stats,
+        keep_nonempty=True,
+    )
+    for kind, value in record.identifiers:
+        if kind in AthleteIdentifier.Kind.values and value:
+            AthleteIdentifier.objects.get_or_create(athlete=athlete, kind=kind, value=value[:64])
+    return athlete
+
+
+@transaction.atomic
+def import_athletes(source: FedSource, records) -> ImportStats:
+    """Страница каталога: спортсмены и их коды. Ничего не удаляется, пустое значение не затирает сохранённое."""
+    stats = ImportStats()
+    for record in records:
+        _save_athlete(source, record, stats)
+    return stats
+
+
+@transaction.atomic
+def import_athlete_card(source: FedSource, card: AthleteCard) -> ImportStats:
+    """Карточка: обновить спортсмена и связать его строки в протоколах из карточки — только однозначные."""
+    stats = ImportStats()
+    athlete = _save_athlete(source, card.athlete, stats)
+    name = _norm_name(athlete.full_name)
+    protocols = Protocol.objects.filter(source=source, url__in=card.protocol_urls)
+    for protocol in protocols:
+        candidates = [
+            row
+            for row in RaceResult.objects.filter(protocol=protocol, version=protocol.version, athlete__isnull=True)
+            if _norm_name(row.name_raw) == name
+        ]
+        if len(candidates) != 1:
+            continue  # нет строки или однофамильцы с тем же ФИО — оставляем до ручного решения
+        stats.linked += RaceResult.objects.filter(
+            protocol=protocol, row_index=candidates[0].row_index, athlete__isnull=True
+        ).update(athlete=athlete)
+    return stats
+
+
+@transaction.atomic
+def link_by_identifiers(source: FedSource) -> ImportStats:
+    """Непривязанные строки с кодом (СПб, Рускод, FIS), который есть ровно у одного спортсмена источника."""
+    stats = ImportStats()
+    owners: dict[tuple[str, str], set[int]] = {}
+    for kind, value, athlete_id in AthleteIdentifier.objects.filter(
+        athlete__source=source, kind__in=LINK_KINDS
+    ).values_list("kind", "value", "athlete_id"):
+        owners.setdefault((kind, value), set()).add(athlete_id)
+    if not owners:
+        return stats
+    rows = RaceResult.objects.filter(protocol__source=source, athlete__isnull=True).exclude(raw__identifiers=[])
+    for row in rows.only("pk", "raw").iterator():
+        found = {
+            athlete_id
+            for kind, value in (row.raw or {}).get("identifiers") or []
+            if kind in LINK_KINDS
+            for athlete_id in owners.get((kind, value), ())
+        }
+        if len(found) == 1:  # два кода указывают на разных людей — неоднозначно, не связываем
+            stats.linked += RaceResult.objects.filter(pk=row.pk, athlete__isnull=True).update(athlete_id=found.pop())
     return stats
