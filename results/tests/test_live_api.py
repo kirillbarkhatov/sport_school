@@ -216,3 +216,23 @@ def test_responses_match_committed_contract(client, event):
     data = _get(client, "event", empty).json()
     validate("Event", data)
     assert data["groups"] == [] and data["live"]["focus"] is None and data["live"]["last_finisher"] is None
+
+
+def test_response_computed_once_per_version(client, event):
+    """B14: ответ на версию данных считается один раз; новая версия — новый расчёт."""
+    from unittest.mock import patch
+
+    from django.core.cache import cache
+
+    from results.live_api import builders
+
+    cache.clear()
+    with patch.object(builders, "event_detail", wraps=builders.event_detail) as built:
+        first = _get(client, "event", event).json()
+        assert _get(client, "event", event).json() == first
+        assert built.call_count == 1
+        services.set_status(event.pk, ResultsEvent.Status.PAUSED)  # версия растёт
+        assert _get(client, "event", event).json()["status"] == "paused"
+        assert built.call_count == 2
+    group = _get(client, "group-table", event, group_id=999999)
+    assert group.status_code == 404 and _get(client, "group-table", event, group_id=999999).status_code == 404
