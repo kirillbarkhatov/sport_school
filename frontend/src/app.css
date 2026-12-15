@@ -212,7 +212,7 @@
   font-weight: 800;
 }
 .delta-up {
-  color: #3ecf8e;
+  color: var(--up);
 }
 .delta-down {
   color: var(--live-text);
@@ -378,7 +378,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgb(0 0 0 / 0.5);
+  background: var(--backdrop);
 }
 .sheet {
   width: 100%;
@@ -462,4 +462,168 @@
 }
 .phase-muted {
   color: var(--muted);
+}
+
+/* Плашки состояний (экран 16) */
+.banners {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+.banner-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-m);
+  background: var(--icon-bg);
+  color: var(--text-2);
+  font-weight: 800;
+}
+.banner-body {
+  flex: 1;
+  min-width: 0;
+}
+.banner-title {
+  font-size: 14px;
+  font-weight: 800;
+}
+.banner-text {
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.banner-warn {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+.banner-warn .banner-icon,
+.banner-fix .banner-icon {
+  background: var(--warn-icon-bg);
+  color: var(--fav);
+}
+.banner-warn .banner-title {
+  color: var(--warn-title);
+}
+.banner-warn .banner-text {
+  color: var(--warn-text);
+}
+.banner-ok .banner-icon {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.banner-fix {
+  flex-wrap: wrap;
+}
+.fix-diff {
+  display: grid;
+  grid-template-columns: 1fr 24px 1fr;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+}
+.fix-diff small {
+  display: block;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+.fix-before {
+  color: var(--muted-2);
+  text-decoration: line-through;
+}
+.fix-after {
+  color: var(--fav);
+  font-weight: 700;
+}
+.btn-small {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--dashed);
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text);
+  font: 700 13px var(--font-body);
+  cursor: pointer;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 18px;
+  border: 1px dashed var(--dashed);
+  border-radius: var(--radius-l);
+  text-align: center;
+}
+.empty-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+.empty-text {
+  max-width: 260px;
+  color: var(--muted-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Браузер (экран 15): своя шапка и «Открыть в Telegram» */
+.web-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--header-bg);
+}
+.web-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+}
+.web-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-ink-2);
+  color: var(--team);
+}
+.web-promo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 4px 14px;
+  background: var(--promo-bg);
+  color: var(--promo-text);
+  font-size: 12px;
+}
+.web-promo b {
+  color: var(--text);
+}
+.web-promo-go {
+  color: var(--accent);
+  font-weight: 800;
 }

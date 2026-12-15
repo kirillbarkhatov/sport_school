@@ -13,6 +13,11 @@ export interface PollState<T> {
   final: boolean;
 }
 
+export interface Poll<T> extends PollState<T> {
+  /** Запросить сразу, не дожидаясь интервала (кнопка «Сейчас»). */
+  refresh: () => void;
+}
+
 type Loader<T> = (signal: AbortSignal) => Promise<Fetched<T>>;
 
 /**
@@ -20,7 +25,7 @@ type Loader<T> = (signal: AbortSignal) => Promise<Fetched<T>>;
  * повтор с нарастающей паузой; при возврате сети или вкладки — запрос сразу. 404/410 — стоп.
  * `key` — что опрашивается; при смене ключа состояние сбрасывается.
  */
-export function usePoll<T>(key: string | null, load: Loader<T>, interval = POLL_INTERVAL_MS): PollState<T> {
+export function usePoll<T>(key: string | null, load: Loader<T>, interval = POLL_INTERVAL_MS): Poll<T> {
   const [state, setState] = useState<PollState<T> & { key: string | null }>({
     key,
     data: null,
@@ -29,6 +34,7 @@ export function usePoll<T>(key: string | null, load: Loader<T>, interval = POLL_
     final: false,
   });
   const loadRef = useRef(load);
+  const wakeRef = useRef<() => void>(() => {});
   useEffect(() => {
     loadRef.current = load;
   });
@@ -79,6 +85,7 @@ export function usePoll<T>(key: string | null, load: Loader<T>, interval = POLL_
     const wake = () => {
       if (document.visibilityState !== "hidden") schedule(0);
     };
+    wakeRef.current = wake;
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
     schedule(0);
@@ -91,8 +98,9 @@ export function usePoll<T>(key: string | null, load: Loader<T>, interval = POLL_
     };
   }, [key, interval]);
 
-  if (state.key !== key) return { data: null, error: null, updatedAt: null, final: false };
-  return state;
+  const [refresh] = useState(() => () => wakeRef.current());
+  if (state.key !== key) return { data: null, error: null, updatedAt: null, final: false, refresh };
+  return { ...state, refresh };
 }
 
 /** Текущее время, обновляется раз в секунду — для «обновлено N с назад». */

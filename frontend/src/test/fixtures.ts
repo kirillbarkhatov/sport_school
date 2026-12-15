@@ -77,6 +77,7 @@ export const event: LiveEvent = {
       place: 1,
       finished_at: "2026-12-29T08:29:55Z",
     },
+    correction: null,
     on_course: [
       { start_number: 9, full_name: "Бета Вера Тестовна", club: "СШ Юг", birth_year: 2013, eta: null },
     ],

@@ -59,6 +59,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Correction: {
+            start_number: number;
+            /** @description ФИО полностью, как в протоколе (BL-13) */
+            full_name: string;
+            club: string;
+            birth_year: number | null;
+            group_id: number | null;
+            run: number;
+            /** @description Значение заезда до правки */
+            before: components["schemas"]["RunValue"];
+            /** @description Значение после правки */
+            after: components["schemas"]["RunValue"];
+            /** @description Место после правки */
+            place: number | null;
+            /** Format: date-time */
+            at: string;
+        };
         Error: {
             detail: string;
         };
@@ -122,6 +139,8 @@ export interface components {
             /** @description Группа и заезд, которые идут сейчас */
             focus: components["schemas"]["Focus"] | null;
             last_finisher: components["schemas"]["LastFinisher"] | null;
+            /** @description Последняя правка результата судьёй за 10 минут (кто правил — не отдаётся) */
+            correction: components["schemas"]["Correction"] | null;
             /** @description Первые в очереди фокусного заезда */
             on_course: components["schemas"]["Upcoming"][];
             /** @description Следующие за ними */

@@ -3,6 +3,7 @@ import { Outlet, useParams } from "react-router";
 import { LiveApi } from "../api/client";
 import type { LiveContext } from "./context";
 import { usePoll } from "./usePoll";
+import { WebBar } from "./WebBar";
 
 /** Общая часть всех экранов трансляции: опрос события, ошибки 404/410, контекст для экранов. */
 export function EventLayout() {
@@ -37,6 +38,12 @@ export function EventLayout() {
     event: poll.data,
     updatedAt: poll.updatedAt,
     stale: poll.error != null,
+    refresh: poll.refresh,
   };
-  return <Outlet context={context} />;
+  return (
+    <>
+      <WebBar token={token} />
+      <Outlet context={context} />
+    </>
+  );
 }

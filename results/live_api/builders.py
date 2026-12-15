@@ -8,17 +8,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from results.core import engine
 from results.core.protocol import Entry, Group, Protocol
-from results.core.values import RunValue
-from results.models import ResultsEvent
+from results.core.values import RunValue, parse_value
+from results.models import EventLog, ResultEntry, ResultsEvent
 from results.services import effective_protocol
 
 # Сколько участников показывать «на трассе» и «следующие» в фокусной группе
 ON_COURSE = 2
 NEXT_COUNT = 5
+# Сколько показывать плашку «Результат исправлен судьёй» после правки
+CORRECTION_TTL = timedelta(minutes=10)
 
 
 def run_value(value: RunValue) -> dict:
@@ -185,12 +187,53 @@ def _last_finisher(snap: Snapshot, seen: dict[tuple[str, int], datetime]) -> dic
     }
 
 
+def _correction(snap: Snapshot) -> dict | None:
+    """Последняя ручная правка результата за CORRECTION_TTL: кто, какой заезд, было → стало.
+
+    Кто правил (оператор) не отдаётся. Записи журнала без значения «было» (до B6) не показываются.
+    """
+    log = (
+        snap.event.log.filter(kind=EventLog.Kind.MANUAL, created_at__gte=snap.now - CORRECTION_TTL)
+        .order_by("-seq")
+        .values("payload", "created_at")
+        .first()
+    )
+    if not log or "before" not in log["payload"] or "entry_id" not in log["payload"]:
+        return None
+    payload = log["payload"]
+    entry = (
+        ResultEntry.objects.filter(pk=payload["entry_id"], event=snap.event, removed=False)
+        .values("key", "group_id")
+        .first()
+    )
+    current = next((e for e in snap.protocol.entries if entry and e.key == entry["key"]), None)
+    if current is None:
+        return None
+    group = snap.protocol.group(current.group_key)
+    place = next((s.place for s in engine.standings(group) if s.entry.key == current.key), None) if group else None
+    return {
+        **_athlete(current),
+        "group_id": entry["group_id"],
+        "run": payload["run"],
+        "before": run_value(parse_value(payload["before"])),
+        "after": run_value(parse_value(payload.get("after", ""))),
+        "place": place,
+        "at": log["created_at"],
+    }
+
+
 def live_state(snap: Snapshot) -> dict:
     """Фокус (группа и заезд, которые идут сейчас), последний финиш, на трассе и следующие с прогнозом."""
     focus = engine.Focus.from_dict(snap.event.focus).current
     group = snap.protocol.group(focus.group_key) if focus else None
     seen = snap.seen_at()
-    result = {"focus": None, "last_finisher": _last_finisher(snap, seen), "on_course": [], "next": []}
+    result = {
+        "focus": None,
+        "last_finisher": _last_finisher(snap, seen),
+        "correction": _correction(snap),
+        "on_course": [],
+        "next": [],
+    }
     if group is None:
         return result
     run_number = focus.run_number

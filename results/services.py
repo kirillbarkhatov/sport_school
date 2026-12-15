@@ -290,7 +290,7 @@ def set_manual_result(entry_id: int, run_number: int, value: str | None, user=No
             event,
             EventLog.Kind.MANUAL,
             f"{entry.start_number} {entry.full_name}: {run_number} заезд {before or '—'} → {after or '—'} ({who})",
-            {"entry_id": entry.pk, "run": run_number, "manual": normalized},
+            {"entry_id": entry.pk, "run": run_number, "manual": normalized, "before": before, "after": after},
             now,
         )
         candidates = []

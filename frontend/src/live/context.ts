@@ -8,6 +8,8 @@ export interface LiveContext {
   updatedAt: number | null;
   /** Последний опрос не удался (данные на экране — с прошлого ответа). */
   stale: boolean;
+  /** Запросить данные сразу. */
+  refresh: () => void;
 }
 
 export function useLive(): LiveContext {

@@ -47,3 +47,14 @@ def test_not_built_gives_503(client, tmp_path):
 @pytest.mark.django_db
 def test_only_get(client, built):
     assert client.post("/live/x").status_code == 405
+
+
+@pytest.mark.django_db
+def test_telegram_app_url_injected_for_open_in_telegram(client, built):
+    (built / "index.html").write_text("<!doctype html><html><head><title>x</title></head><body></body></html>")
+    spa._cache.clear()
+    with override_settings(BOT_NAME="@test_bot", LIVE_TELEGRAM_APP="live"):
+        content = client.get("/live/tok").content
+    assert b'<meta name="tg-app-url" content="https://t.me/test_bot/live" /></head>' in content
+    with override_settings(BOT_NAME=None):
+        assert b"tg-app-url" not in client.get("/live/tok").content

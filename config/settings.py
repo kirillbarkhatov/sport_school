@@ -287,6 +287,8 @@ else:
 
 # Настройки для телеграмма
 BOT_NAME = os.getenv("BOT_NAME")
+# Короткое имя Mini App трансляции в BotFather: ссылка t.me/<BOT_NAME>/<LIVE_TELEGRAM_APP>?startapp=<токен> (B10)
+LIVE_TELEGRAM_APP = os.getenv("LIVE_TELEGRAM_APP", "live")
 BOT_TOKEN = "" if STAGING_MODE else os.getenv("BOT_TOKEN")
 SITE_BASE_URL = require_setting("SITE_BASE_URL").rstrip("/")
 
