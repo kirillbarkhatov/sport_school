@@ -684,3 +684,35 @@ a.chip {
   align-items: center;
   text-decoration: none;
 }
+
+/* Избранное (экраны 9, 14) */
+.star {
+  margin-right: 4px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.star-on {
+  color: var(--fav);
+}
+.row-fav,
+.row-fav td {
+  background: var(--fav-row);
+}
+.row-fav .name {
+  color: var(--text);
+}
+.chip-fav {
+  border-color: var(--fav-border);
+  color: var(--fav);
+}
+.chip-on-fav {
+  background: var(--fav-row);
+}
+.tabs-wrap {
+  flex-wrap: wrap;
+}

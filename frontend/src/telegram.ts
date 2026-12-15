@@ -9,8 +9,16 @@ export type ThemeParams = {
   secondary_bg_color?: string;
 };
 
+export type CloudStorage = {
+  getItem(key: string, callback: (error: string | null, value?: string) => void): void;
+  setItem(key: string, value: string, callback?: (error: string | null, stored?: boolean) => void): void;
+};
+
 export type TelegramWebApp = {
   initData: string;
+  version?: string;
+  isVersionAtLeast?(version: string): boolean;
+  CloudStorage?: CloudStorage;
   colorScheme?: "light" | "dark";
   themeParams: ThemeParams;
   initDataUnsafe?: { start_param?: string };

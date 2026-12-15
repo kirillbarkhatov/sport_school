@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TableRow } from "../api/client";
+import { FavStar, useFavorites } from "./favorites";
 import { formatGap, isOut, rankValue, runText } from "./format";
 import { Place, PlaceChange } from "./Place";
 
@@ -55,7 +56,10 @@ function sections(rows: TableRow[]): { title: string; rows: TableRow[] }[] {
 
 function Row({ row, twoRuns, mode }: { row: TableRow; twoRuns: boolean; mode: Mode }) {
   const value = rankValue(row);
-  const classes = ["row", row.highlight && "row-team", row.waiting && "row-wait"].filter(Boolean).join(" ");
+  const fav = useFavorites();
+  const classes = ["row", row.highlight && "row-team", row.waiting && "row-wait", fav.isMarked(row) && "row-fav"]
+    .filter(Boolean)
+    .join(" ");
   return (
     <tr className={classes}>
       <td className="c-place">
@@ -64,6 +68,7 @@ function Row({ row, twoRuns, mode }: { row: TableRow; twoRuns: boolean; mode: Mo
       </td>
       <td className="c-name">
         <span className="name">
+          <FavStar athlete={row} />
           {row.full_name}
           {row.note && <span className="note"> · {row.note}</span>}
         </span>

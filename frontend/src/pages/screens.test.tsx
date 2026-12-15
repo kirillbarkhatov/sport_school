@@ -79,8 +79,8 @@ describe("экран 7 Полная таблица", () => {
       .map((r) => r.textContent);
     expect(lines).toEqual([
       "МУчастник1 з.2 з.Сумма ⇄",
-      expect.stringMatching(/^1▲1Альфа Анна Тестовна№7 · СШ Север · 201248\.2547\.781:36\.03$/),
-      expect.stringMatching(/^2▼1Ёта Елена Тестовна.*48\.1048\.751:36\.85$/),
+      expect.stringMatching(/^1▲1☆Альфа Анна Тестовна№7 · СШ Север · 201248\.2547\.781:36\.03$/),
+      expect.stringMatching(/^2▼1☆Ёта Елена Тестовна.*48\.1048\.751:36\.85$/),
       "Ждут старта · 2",
       expect.stringContaining("Бета Вера Тестовна"),
       expect.stringContaining("Гамма Галина Тестовна"),
@@ -106,8 +106,8 @@ describe("экран 5 Стартовый порядок", () => {
     const table = await screen.findByRole("table");
     expect(calls).toContain("/api/live/v1/events/tok/groups/11/start-list/?run=2");
     const rows = within(table).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent(/^7Альфа Анна ТестовнаСШ Север201247\.78$/);
-    expect(rows[2]).toHaveTextContent(/^9Бета Вера Тестовна.*2013\d\d:\d\d$/);
+    expect(rows[1]).toHaveTextContent(/^7☆Альфа Анна ТестовнаСШ Север201247\.78$/);
+    expect(rows[2]).toHaveTextContent(/^9☆Бета Вера Тестовна.*2013\d\d:\d\d$/);
     await user.click(screen.getByRole("tab", { name: "1 заезд" }));
     await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
     expect(calls).toContain("/api/live/v1/events/tok/groups/11/start-list/?run=1");
