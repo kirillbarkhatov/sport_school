@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.postgres",
     "rest_framework",
+    "drf_spectacular",
     "storages",
     "django_filters",
     "corsheaders",
@@ -126,6 +127,18 @@ REST_FRAMEWORK = {
         "users.permissions.IsApprovedUser",
     ],
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# OpenAPI-контракт публичного API трансляции (ADR-0001, B3): схема в docs/api/live-v1.openapi.yaml,
+# типы фронтенда генерируются из неё. В схему попадают только пути /api/live/v1/.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Онлайн-трансляция результатов — публичное API",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "PREPROCESSING_HOOKS": ["results.live_api.schema.only_live_api"],
+    "COMPONENT_SPLIT_REQUEST": True,
+    "OAS_VERSION": "3.1.0",
 }
 
 # Database

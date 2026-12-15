@@ -34,6 +34,7 @@ from config.health import healthz
 
 urlpatterns = [
     path("healthz/", healthz, name="healthz"),
+    path("api/live/v1/", include("results.live_api.urls", namespace="live_api")),
     path("admin/", admin.site.urls),
     path("", include("organizations.urls", namespace="organizations")),  # R3: /platform/, /org/, /join/
     path("results/", include("results.urls", namespace="results")),
