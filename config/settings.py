@@ -497,6 +497,17 @@ CELERY_BEAT_SCHEDULE = {
         "task": "results.watchdog",
         "schedule": 30.0,
     },
+    # C9: сбор с сайтов федераций — календари раз в 12 ч, текущие старты раз в 6 ч (federations/schedule.py)
+    "federations-calendar": {
+        "task": "federations.scheduled_sync",
+        "schedule": crontab(hour="1,13", minute=15),
+        "args": ("calendar",),
+    },
+    "federations-current": {
+        "task": "federations.scheduled_sync",
+        "schedule": crontab(hour="2,8,14,20", minute=40),
+        "args": ("current",),
+    },
     "ensure-monthly-contract-services": {
         "task": "school.tasks.ensure_monthly_contract_services",
         "schedule": crontab(hour=3, minute=0),
@@ -575,6 +586,8 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = os.getenv("CELERY_TASK_REJECT_ON_WORKER_LOST
 # Сбор с сайтов федераций (C7): своя очередь и свой воркер `celery_worker_federations` (-c 1: один поток на
 # сайт), чтобы долгий сбор не занимал общие воркеры уведомлений.
 CELERY_QUEUE_FEDERATIONS = os.getenv("CELERY_QUEUE_FEDERATIONS", "federations")
+# C9: сбор по расписанию; выключить — FEDERATIONS_SYNC_SCHEDULE_ENABLED=False (в STAGING_MODE beat пуст и так).
+FEDERATIONS_SYNC_SCHEDULE_ENABLED = env_bool("FEDERATIONS_SYNC_SCHEDULE_ENABLED", True)
 CELERY_TASK_ROUTES = {
     "federations.sync_run": {"queue": CELERY_QUEUE_FEDERATIONS},
     "school.tasks.enqueue_documents_for_ai_analysis": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
@@ -588,6 +601,9 @@ CELERY_TASK_ANNOTATIONS = {
 
 if not DOCS_AI_ORCHESTRATOR_ENABLED:
     CELERY_BEAT_SCHEDULE.pop("docs-ai-orchestrator", None)
+if not FEDERATIONS_SYNC_SCHEDULE_ENABLED:
+    CELERY_BEAT_SCHEDULE.pop("federations-calendar", None)
+    CELERY_BEAT_SCHEDULE.pop("federations-current", None)
 
 AI_ASSISTANT_ENABLED = os.getenv("AI_ASSISTANT_ENABLED", "False") == "True"
 AI_ASSISTANT_BASE_URL = os.getenv("AI_ASSISTANT_BASE_URL", "http://109.207.171.231")
