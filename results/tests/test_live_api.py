@@ -179,6 +179,7 @@ def test_openapi_schema_is_up_to_date():
         "/api/live/v1/events/",
         "/api/live/v1/search/",
         "/api/live/v1/schedule/",
+        "/api/live/v1/telegram/me/",
         "/api/live/v1/events/{token}/",
         "/api/live/v1/events/{token}/final/",
         "/api/live/v1/events/{token}/groups/{group_id}/",

@@ -123,6 +123,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/v1/telegram/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проверка initData Telegram Mini App (подпись бота)
+         * @description B12: кто открыл Mini App — по подписанному initData в заголовке X-Telegram-Init-Data.
+         */
+        get: operations["live_telegram_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -365,6 +385,12 @@ export interface components {
             place_change: number | null;
             best_run1: boolean;
             best_run2: boolean;
+        };
+        TelegramMe: {
+            /** @description id пользователя Telegram из проверенного initData */
+            telegram_user_id: number;
+            /** @description startapp из ссылки (токен трансляции) */
+            start_param: string;
         };
         Upcoming: {
             start_number: number;
@@ -644,6 +670,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
+    live_telegram_me: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Telegram.WebApp.initData как есть */
+                "X-Telegram-Init-Data": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramMe"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

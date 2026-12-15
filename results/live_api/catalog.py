@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -21,7 +22,14 @@ from federations.models import Competition
 from organizations.context import get_current_organization
 from results.models import ResultEntry, ResultsEvent
 
-from .serializers import EventListSerializer, ScheduleSerializer, SearchResultSerializer
+from .serializers import (
+    ErrorSerializer,
+    EventListSerializer,
+    ScheduleSerializer,
+    SearchResultSerializer,
+    TelegramMeSerializer,
+)
+from .telegram_auth import InitDataError, verify_init_data
 
 CACHE_SECONDS = 30
 SEARCH_MIN_LENGTH = 3
@@ -160,3 +168,38 @@ class ScheduleView(_CatalogView):
             for c in competitions
         ]
         return ScheduleSerializer({"items": items}).data
+
+
+class TelegramMeView(APIView):
+    """B12: кто открыл Mini App — по подписанному initData в заголовке X-Telegram-Init-Data."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes: list = []
+    http_method_names = ["get", "options"]
+
+    @extend_schema(
+        operation_id="live_telegram_me",
+        summary="Проверка initData Telegram Mini App (подпись бота)",
+        parameters=[
+            OpenApiParameter(
+                "X-Telegram-Init-Data",
+                str,
+                OpenApiParameter.HEADER,
+                required=True,
+                description="Telegram.WebApp.initData как есть",
+            )
+        ],
+        responses={200: TelegramMeSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request):
+        try:
+            user = verify_init_data(request.headers.get("X-Telegram-Init-Data", ""), settings.BOT_TOKEN or "")
+        except InitDataError:
+            response = Response({"detail": "Данные Telegram не прошли проверку."}, status=403)
+        else:
+            response = Response(
+                TelegramMeSerializer({"telegram_user_id": user.id, "start_param": user.start_param}).data
+            )
+        response["Cache-Control"] = "no-store"
+        return response

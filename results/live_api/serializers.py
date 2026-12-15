@@ -185,3 +185,8 @@ class ScheduleItemSerializer(serializers.Serializer):
 
 class ScheduleSerializer(serializers.Serializer):
     items = ScheduleItemSerializer(many=True, help_text="С сегодняшнего дня, не больше 60")
+
+
+class TelegramMeSerializer(serializers.Serializer):
+    telegram_user_id = serializers.IntegerField(help_text="id пользователя Telegram из проверенного initData")
+    start_param = serializers.CharField(allow_blank=True, help_text="startapp из ссылки (токен трансляции)")
