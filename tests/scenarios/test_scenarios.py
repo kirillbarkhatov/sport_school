@@ -143,7 +143,9 @@ def test_s09_results_ingest_manual_edit_public_page(client):
     results_services.ingest_snapshot(event.pk, protocols.format_a_two_runs())
     anna = event.entries.get(full_name="Альфа Анна")
     results_services.set_manual_result(anna.pk, 1, "30.00")
-    page = client.get(reverse("results:public_live", kwargs={"token": event.public_token})).content.decode()
+    page = client.get(
+        reverse("results:public_live", kwargs={"token": event.public_token}) + "?classic=1"
+    ).content.decode()
     assert "1:06.00" in page
 
 
@@ -161,7 +163,9 @@ def test_s13_access_matrix_exists():
 def test_s14_now_public_tokens_are_isolated(client):
     first = ResultsEvent.objects.create(title="Первый", source_kind="manual", status="running")
     ResultsEvent.objects.create(title="Второй старт", source_kind="manual", status="running")
-    page = client.get(reverse("results:public_live", kwargs={"token": first.public_token})).content.decode()
+    page = client.get(
+        reverse("results:public_live", kwargs={"token": first.public_token}) + "?classic=1"
+    ).content.decode()
     assert "Первый" in page and "Второй старт" not in page
 
 
@@ -188,7 +192,7 @@ def test_s14_organizations_isolated(accounts, tag):  # noqa: F811 — фикст
     assert owner.get(reverse("school:competition_export", kwargs={"pk": own.competition.pk})).status_code == 200
     assert owner.get(reverse("school:competition_export", kwargs={"pk": foreign.competition.pk})).status_code == 404
     # публичная ссылка работает только на своём домене
-    url = reverse("results:public_live", kwargs={"token": own.event.public_token})
+    url = reverse("results:public_live", kwargs={"token": own.event.public_token}) + "?classic=1"
     assert client_for(None, tag).get(url).status_code != 404
     assert client_for(None, other).get(url).status_code == 404
     # задача Celery с заголовком организации

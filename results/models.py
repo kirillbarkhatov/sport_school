@@ -274,3 +274,45 @@ class TelegramPublication(OrgOwned):
 
     def __str__(self) -> str:
         return f"Telegram: {self.event}"
+
+
+class LiveFrontendSettings(models.Model):
+    """Переключатели трансляции для всей платформы, меняются в админке без деплоя (B10, B11).
+
+    Одна строка (pk=1), читается через `load()`. Не данные организации: определяет, какой интерфейс
+    открывает публичная ссылка, и есть ли в постах канала кнопка Mini App.
+    """
+
+    class PublicFrontend(models.TextChoices):
+        NEW = "new", "Новое приложение (/live/)"
+        OLD = "old", "Прежняя страница"
+
+    public_frontend = models.CharField(
+        "Публичная ссылка открывает",
+        max_length=8,
+        choices=PublicFrontend.choices,
+        default=PublicFrontend.NEW,
+        help_text="«Прежняя страница» — откат, если с новым приложением что-то не так.",
+    )
+    telegram_button = models.BooleanField(
+        "Кнопка «Открыть трансляцию» в постах канала",
+        default=False,
+        help_text="Включать после создания Mini App в BotFather: кнопка ведёт на t.me/<бот>/<app>?startapp=<токен>.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Настройки трансляции (платформа)"
+        verbose_name_plural = "Настройки трансляции (платформа)"
+
+    def __str__(self) -> str:
+        return "Настройки трансляции"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls) -> LiveFrontendSettings:
+        obj = cls.objects.filter(pk=1).first()
+        return obj if obj is not None else cls(pk=1)

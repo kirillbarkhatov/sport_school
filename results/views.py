@@ -1,4 +1,5 @@
 import json
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.http import Http404, HttpResponse, HttpResponseForbidden
@@ -16,7 +17,7 @@ from .core.parsing import detect_columns, parse_protocol
 from .core.values import InvalidResult, validate_manual
 from .forms import ColumnMappingsForm, EventForm, ManualResultForm
 from .linking import link_event_entries
-from .models import ResultEntry, ResultsEvent
+from .models import LiveFrontendSettings, ResultEntry, ResultsEvent
 from .sources import SourceError, build_source
 from .state import build_state
 from .tasks import enqueue_publication
@@ -378,6 +379,11 @@ class PublicLiveView(View):
                 {"event": event, "fragment_url": url, "unavailable": True},
                 status=410,
             )
+            response["Cache-Control"] = "no-store"
+            return response
+        if request.GET.get("classic") is None and LiveFrontendSettings.load().public_frontend == "new":
+            # B11: ссылка из канала и с сайта открывает новое приложение; ?classic — прежняя страница
+            response = redirect(f"/live/{quote(token, safe='')}")
             response["Cache-Control"] = "no-store"
             return response
         return render(request, "results/public_live.html", _live_context(event, url, public=True))

@@ -141,7 +141,7 @@ def test_demo_families_and_parent_scope(demo):
 
 def test_demo_public_results_login_and_health(demo):
     event = ResultsEvent.all_objects.get(organization=demo["demo"])
-    url = reverse("results:public_live", kwargs={"token": event.public_token})
+    url = reverse("results:public_live", kwargs={"token": event.public_token}) + "?classic=1"
     assert client(None, DEMO_HOST).get(url).status_code == 200
     assert client(None, KS_HOST).get(url).status_code == 404
     bind_login_token(demo["parent1"], "demo-login-token")
