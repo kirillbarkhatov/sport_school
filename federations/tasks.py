@@ -15,3 +15,11 @@ def enqueue(run) -> None:
     result = sync_run_task.delay(run.pk)
     run.task_id = result.id or ""
     run.save(update_fields=["task_id"])
+
+
+@shared_task(name="federations.scheduled_sync", ignore_result=True)
+def scheduled_sync_task(plan: str) -> None:
+    """Запуски по расписанию (C9): только создаёт `SyncRun` и ставит их в очередь сборщика."""
+    from federations import schedule
+
+    schedule.run_plan(plan)

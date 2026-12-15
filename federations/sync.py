@@ -7,6 +7,9 @@
 - reparse — разбор сохранённого HTML без обращения к сайту (после исправления парсера);
 - athletes — каталог спортсменов (C8, пока не поддерживается).
 
+Параметр `days` у competitions и protocols — только «текущие старты»: начало не раньше `days` дней назад и
+не позже завтрашнего дня. Так их собирает расписание (C9, `federations/schedule.py`).
+
 Правила сайта соблюдает клиент (`client.py`). На 403/429/CAPTCHA источник помечается остановленным
 до `blocked_until`, запуск — `stopped`; новые запуски по источнику не начинаются, пока блокировка не истекла.
 Ошибка разбора одной страницы не останавливает запуск: она пишется в `FedPage.parse_error` и в журнал.
@@ -179,12 +182,25 @@ class Runner:
         limit = self.run.params.get("limit")
         return int(limit) if limit else None
 
+    def _current_window(self, queryset, prefix: str = ""):
+        days = self.run.params.get("days")
+        if not days:
+            return queryset
+        today = timezone.localdate()
+        return queryset.filter(
+            **{
+                f"{prefix}date_start__gte": today - timedelta(days=int(days)),
+                f"{prefix}date_start__lte": today + timedelta(days=1),
+            }
+        )
+
     def scope_competitions(self) -> None:
         if self.adapter.parse_card is None:
             raise SyncNotSupported(f"У источника {self.source.code} нет карточек соревнований")
         queryset = Competition.objects.filter(source=self.source).exclude(url="").order_by("-date_start")
         if season := self.run.params.get("season"):
             queryset = queryset.filter(season=season)
+        queryset = self._current_window(queryset)
         for competition in queryset[: self._limit()]:
             page, changed = self.try_fetch(competition.url, FedPage.Kind.COMPETITION)
             if page and (changed or self.run.params.get("force")):
@@ -206,6 +222,7 @@ class Runner:
             queryset = queryset.filter(version=0)
         if season := self.run.params.get("season"):
             queryset = queryset.filter(competition__season=season)
+        queryset = self._current_window(queryset, "competition__")
         for protocol in queryset.order_by("-competition__date_start", "external_id")[: self._limit()]:
             page, changed = self.try_fetch(protocol.url, FedPage.Kind.PROTOCOL)
             if page and (changed or protocol.version == 0 or self.run.params.get("force")):
