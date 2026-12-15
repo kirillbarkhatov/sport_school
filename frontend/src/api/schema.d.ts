@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/live/v1/events/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Трансляции организации: идущие и прошедшие */
+        get: operations["live_event_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live/v1/events/{token}/": {
         parameters: {
             query?: never;
@@ -13,6 +30,23 @@ export interface paths {
         };
         /** Трансляция: статус, группы, live-состояние, версия */
         get: operations["live_event"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/v1/events/{token}/final/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Итоговый протокол: все группы с местами */
+        get: operations["live_final_protocol"];
         put?: never;
         post?: never;
         delete?: never;
@@ -47,6 +81,40 @@ export interface paths {
         };
         /** Стартовый порядок заезда с прогнозом старта */
         get: operations["live_group_start_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/v1/schedule/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Расписание: ближайшие соревнования из календарей федераций */
+        get: operations["live_schedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/v1/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск участника по ФИО в опубликованных трансляциях */
+        get: operations["live_search"];
         put?: never;
         post?: never;
         delete?: never;
@@ -94,6 +162,37 @@ export interface components {
             generated_at: string;
             groups: components["schemas"]["GroupSummary"][];
             live: components["schemas"]["LiveState"];
+        };
+        EventList: {
+            /** @description Идут или на паузе */
+            live: components["schemas"]["EventListItem"][];
+            /** @description Завершённые, новые сверху */
+            past: components["schemas"]["EventListItem"][];
+        };
+        EventListItem: {
+            /** @description public_token: адрес /live/<token> */
+            token: string;
+            title: string;
+            /** @description Дата из протокола, как в источнике */
+            date: string;
+            status: components["schemas"]["StatusEnum"];
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description Число групп */
+            groups: number;
+            /** @description Число участников */
+            participants: number;
+        };
+        FinalProtocol: {
+            title: string;
+            date: string;
+            status: components["schemas"]["StatusEnum"];
+            finished: boolean;
+            version: number;
+            /** @description Все группы в порядке протокола */
+            groups: components["schemas"]["GroupTable"][];
         };
         Focus: {
             group_id: number | null;
@@ -162,6 +261,49 @@ export interface components {
             status: string | null;
             /** @description Как в протоколе: «1:02.34», «DNF» или пусто */
             display: string;
+        };
+        Schedule: {
+            /** @description С сегодняшнего дня, не больше 60 */
+            items: components["schemas"]["ScheduleItem"][];
+        };
+        ScheduleItem: {
+            title: string;
+            /** Format: date */
+            date_start: string | null;
+            /** Format: date */
+            date_end: string | null;
+            venue: string;
+            region: string;
+            /** @description Как в календаре федерации */
+            disciplines: string;
+            official: boolean | null;
+            /** @description Федерация-источник */
+            source: string;
+            /** @description Страница соревнования на сайте федерации */
+            url: string;
+        };
+        SearchEvent: {
+            token: string;
+            title: string;
+            date: string;
+        };
+        SearchGroup: {
+            id: number;
+            name: string;
+        };
+        SearchHit: {
+            start_number: number;
+            /** @description ФИО полностью, как в протоколе (BL-13) */
+            full_name: string;
+            club: string;
+            birth_year: number | null;
+            event: components["schemas"]["SearchEvent"];
+            group: components["schemas"]["SearchGroup"];
+        };
+        SearchResult: {
+            query: string;
+            /** @description Не больше 30, новые трансляции сверху */
+            hits: components["schemas"]["SearchHit"][];
         };
         StartList: {
             group: components["schemas"]["GroupSummary"];
@@ -245,6 +387,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    live_event_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventList"];
+                };
+            };
+        };
+    };
     live_event: {
         parameters: {
             query?: never;
@@ -265,6 +426,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description Данные не изменились (ETag совпал с If-None-Match) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет трансляции с таким токеном или группы */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Трансляция закрыта или ещё не опубликована */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    live_final_protocol: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag прошлого ответа */
+                "If-None-Match"?: string;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinalProtocol"];
                 };
             };
             /** @description Данные не изменились (ETag совпал с If-None-Match) */
@@ -393,6 +603,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    live_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+        };
+    };
+    live_search: {
+        parameters: {
+            query?: {
+                /** @description Не меньше 3 символов */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
                 };
             };
         };

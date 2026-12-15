@@ -3,6 +3,21 @@ info:
   title: Онлайн-трансляция результатов — публичное API
   version: 1.0.0
 paths:
+  /api/live/v1/events/:
+    get:
+      operationId: live_event_list
+      summary: 'Трансляции организации: идущие и прошедшие'
+      tags:
+      - events
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventList'
+          description: ''
   /api/live/v1/events/{token}/:
     get:
       operationId: live_event
@@ -18,6 +33,8 @@ paths:
         schema:
           type: string
         required: true
+      tags:
+      - events
       security:
       - {}
       responses:
@@ -26,6 +43,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+          description: ''
+        '304':
+          description: Данные не изменились (ETag совпал с If-None-Match)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет трансляции с таким токеном или группы
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Трансляция закрыта или ещё не опубликована
+  /api/live/v1/events/{token}/final/:
+    get:
+      operationId: live_final_protocol
+      summary: 'Итоговый протокол: все группы с местами'
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+        description: ETag прошлого ответа
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinalProtocol'
           description: ''
         '304':
           description: Данные не изменились (ETag совпал с If-None-Match)
@@ -62,7 +119,7 @@ paths:
           type: string
         required: true
       tags:
-      - groups
+      - events
       security:
       - {}
       responses:
@@ -115,7 +172,7 @@ paths:
           type: string
         required: true
       tags:
-      - groups
+      - events
       security:
       - {}
       responses:
@@ -139,6 +196,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Трансляция закрыта или ещё не опубликована
+  /api/live/v1/schedule/:
+    get:
+      operationId: live_schedule
+      summary: 'Расписание: ближайшие соревнования из календарей федераций'
+      tags:
+      - schedule
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+          description: ''
+  /api/live/v1/search/:
+    get:
+      operationId: live_search
+      summary: Поиск участника по ФИО в опубликованных трансляциях
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Не меньше 3 символов
+      tags:
+      - search
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+          description: ''
 components:
   schemas:
     Correction:
@@ -232,6 +325,85 @@ components:
       - groups
       - live
       - started
+      - status
+      - title
+      - version
+    EventList:
+      type: object
+      properties:
+        live:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventListItem'
+          description: Идут или на паузе
+        past:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventListItem'
+          description: Завершённые, новые сверху
+      required:
+      - live
+      - past
+    EventListItem:
+      type: object
+      properties:
+        token:
+          type: string
+          description: 'public_token: адрес /live/<token>'
+        title:
+          type: string
+        date:
+          type: string
+          description: Дата из протокола, как в источнике
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        groups:
+          type: integer
+          description: Число групп
+        participants:
+          type: integer
+          description: Число участников
+      required:
+      - date
+      - finished_at
+      - groups
+      - participants
+      - started_at
+      - status
+      - title
+      - token
+    FinalProtocol:
+      type: object
+      properties:
+        title:
+          type: string
+        date:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        finished:
+          type: boolean
+        version:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupTable'
+          description: Все группы в порядке протокола
+      required:
+      - date
+      - finished
+      - groups
       - status
       - title
       - version
@@ -417,6 +589,119 @@ components:
       - display
       - ms
       - status
+    Schedule:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleItem'
+          description: С сегодняшнего дня, не больше 60
+      required:
+      - items
+    ScheduleItem:
+      type: object
+      properties:
+        title:
+          type: string
+        date_start:
+          type:
+          - string
+          - 'null'
+          format: date
+        date_end:
+          type:
+          - string
+          - 'null'
+          format: date
+        venue:
+          type: string
+        region:
+          type: string
+        disciplines:
+          type: string
+          description: Как в календаре федерации
+        official:
+          type:
+          - boolean
+          - 'null'
+        source:
+          type: string
+          description: Федерация-источник
+        url:
+          type: string
+          description: Страница соревнования на сайте федерации
+      required:
+      - date_end
+      - date_start
+      - disciplines
+      - official
+      - region
+      - source
+      - title
+      - url
+      - venue
+    SearchEvent:
+      type: object
+      properties:
+        token:
+          type: string
+        title:
+          type: string
+        date:
+          type: string
+      required:
+      - date
+      - title
+      - token
+    SearchGroup:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    SearchHit:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        event:
+          $ref: '#/components/schemas/SearchEvent'
+        group:
+          $ref: '#/components/schemas/SearchGroup'
+      required:
+      - birth_year
+      - club
+      - event
+      - full_name
+      - group
+      - start_number
+    SearchResult:
+      type: object
+      properties:
+        query:
+          type: string
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHit'
+          description: Не больше 30, новые трансляции сверху
+      required:
+      - hits
+      - query
     StartList:
       type: object
       properties:
