@@ -1,0 +1,106 @@
+/* Токены из концепта «Mini App онлайн-результатов»: тёмная тема — экраны 1–16, светлая — экран 17. */
+:root,
+[data-theme="dark"] {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #2a3340;
+  --divider: #1e2630;
+  --row-divider: #1a212b;
+  --dashed: #3a4656;
+  --text: #e8edf3;
+  --text-2: #c9d3dd;
+  --muted: #8592a0;
+  --muted-2: #9aa7b6;
+  --accent: #5cc8ff;
+  --accent-hover: #a5e1ff;
+  --accent-ink: #0d1117;
+  --accent-ink-2: #123049;
+  --team: #8cd6ff;
+  --live: #ff6b57;
+  --live-text: #ff9c8f;
+  --live-dot: #e5484d;
+  --fav: #ffb547;
+  --fav-border: #5c4419;
+  --fav-row: #1e1b12;
+  --gold: #ffc94d;
+  --silver: #c9d3dd;
+  --bronze: #e0a070;
+  --chip-active-bg: #e8edf3;
+  --chip-active-text: #0d1117;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --border: #d5dbe2;
+  --divider: #e3e7ec;
+  --row-divider: #e3e7ec;
+  --dashed: #b8c1cc;
+  --text: #0f1720;
+  --text-2: #3e4a57;
+  --muted: #5b6673;
+  --muted-2: #5b6673;
+  --accent: #0369a1;
+  --accent-hover: #075985;
+  --accent-ink: #f4f6f8;
+  --accent-ink-2: #d6ecf8;
+  --team: #0369a1;
+  --live: #d92d20;
+  --live-text: #b42318;
+  --live-dot: #d92d20;
+  --fav: #b45309;
+  --fav-border: #e3b868;
+  --fav-row: #fdf3e1;
+  --gold: #a16207;
+  --silver: #4b5563;
+  --bronze: #9a3412;
+  --chip-active-bg: #0f1720;
+  --chip-active-text: #f4f6f8;
+  color-scheme: light;
+}
+
+:root {
+  --font-body: "Manrope", system-ui, sans-serif;
+  --font-display: "Unbounded", "Manrope", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius-s: 10px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-xl: 20px;
+  --pad-x: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

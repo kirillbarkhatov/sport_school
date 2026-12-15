@@ -21,3 +21,6 @@ dump.rdb
 gunicorn.ctl
 backups/
 secrets/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
