@@ -17,13 +17,14 @@ import random
 import re
 import threading
 import time
-import urllib.robotparser
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+
+from federations.robots import RobotsRules
 
 DEFAULT_USER_AGENT = "sport-school-federations-sync/1.0"
 MAX_RETRY_AFTER = 120.0  # с: дольше не ждём, считаем попытку неудачной
@@ -136,7 +137,7 @@ class FedClient:
         self._sleep = sleep
         self._clock = clock
         self._jitter = jitter
-        self._robots: dict[str, urllib.robotparser.RobotFileParser] = {}
+        self._robots: dict[str, RobotsRules] = {}
         self._http = httpx.Client(
             transport=transport,
             timeout=timeout,
@@ -167,23 +168,22 @@ class FedClient:
         if not self._robots_for(parts.scheme, host).can_fetch(self._http.headers["User-Agent"], url):
             raise NotAllowed(f"закрыто robots.txt: {url}")
 
-    def _robots_for(self, scheme: str, host: str) -> urllib.robotparser.RobotFileParser:
+    def _robots_for(self, scheme: str, host: str) -> RobotsRules:
         key = f"{scheme}://{host}"
-        parser = self._robots.get(key)
-        if parser is None:
-            parser = urllib.robotparser.RobotFileParser()
+        rules = self._robots.get(key)
+        if rules is None:
             try:
                 response = self._request(f"{key}/robots.txt", {})
             except httpx.TransportError as exc:
                 raise FetchError(f"robots.txt недоступен: {key}: {exc!r}") from exc
             if response.status_code in (401, 403):
-                parser.disallow_all = True
+                rules = RobotsRules.disallow_all()
             elif response.status_code >= 400:
-                parser.allow_all = True  # robots.txt нет — ограничений нет (RFC 9309)
+                rules = RobotsRules.allow_all()  # robots.txt нет — ограничений нет (RFC 9309)
             else:
-                parser.parse(response.text.splitlines())
-            self._robots[key] = parser
-        return parser
+                rules = RobotsRules.parse(response.text)
+            self._robots[key] = rules
+        return rules
 
     # --- Запросы --------------------------------------------------------------------------------
 
