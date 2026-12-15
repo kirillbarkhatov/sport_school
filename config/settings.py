@@ -554,7 +554,11 @@ DOCS_AI_ORCHESTRATOR_ENABLED = os.getenv("DOCS_AI_ORCHESTRATOR_ENABLED", "False"
 CELERY_TASK_ACKS_LATE = os.getenv("CELERY_TASK_ACKS_LATE", "True") == "True"
 CELERY_WORKER_PREFETCH_MULTIPLIER = int(os.getenv("CELERY_WORKER_PREFETCH_MULTIPLIER", "1"))
 CELERY_TASK_REJECT_ON_WORKER_LOST = os.getenv("CELERY_TASK_REJECT_ON_WORKER_LOST", "True") == "True"
+# Сбор с сайтов федераций (C7). Пока отдельного воркера нет — общая очередь; переключение на свою очередь
+# `federations` вместе с воркером в docker-compose (один процесс: один поток на сайт).
+CELERY_QUEUE_FEDERATIONS = os.getenv("CELERY_QUEUE_FEDERATIONS", "celery")
 CELERY_TASK_ROUTES = {
+    "federations.sync_run": {"queue": CELERY_QUEUE_FEDERATIONS},
     "school.tasks.enqueue_documents_for_ai_analysis": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
     "school.tasks.analyze_documents_batch_task": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
     "school.tasks.sync_documents_from_storage_task": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
