@@ -41,12 +41,38 @@ class CompetitionRecord:
     venue: str = ""
     region: str = ""
     category: str = ""
+    ekp_number: str = ""
     is_official: bool | None = None
     disciplines_raw: str = ""
     age_groups: tuple[str, ...] = ()
     url: str = ""
     races: tuple[RaceRecord, ...] = ()
     raw: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProtocolRef:
+    """Ссылка на протокол из карточки соревнования (сам протокол разбирается отдельно)."""
+
+    external_id: str
+    url: str
+    title: str
+    date: date | None = None
+    discipline: str = Discipline.UNKNOWN
+    discipline_raw: str = ""
+    gender: str = ""
+    age_group: str = ""
+    rows_count: int | None = None
+    pdf_url: str = ""
+    raw: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CompetitionCard:
+    """Карточка соревнования: уточнённые поля события и список протоколов."""
+
+    competition: CompetitionRecord
+    protocols: tuple[ProtocolRef, ...] = ()
 
 
 @dataclass
@@ -116,12 +142,16 @@ _DISCIPLINE_CODES = {
 }
 
 
+# латинские буквы, набранные вместо кириллицы («Cлалом» с латинской C)
+_LATIN_LOOKALIKES = str.maketrans({"C": "С", "c": "с"})
+
+
 def discipline_from_text(text: str) -> str:
     """Дисциплина по русскому названию или коду (GS, SL…). Неоднозначное («слалом или гигант») — UNKNOWN."""
     value = clean(text)
     if value.upper() in _DISCIPLINE_CODES:
         return _DISCIPLINE_CODES[value.upper()]
-    low = value.lower()
+    low = value.translate(_LATIN_LOOKALIKES).lower()
     if not low:
         return Discipline.UNKNOWN
     if " или " in low:
@@ -130,6 +160,18 @@ def discipline_from_text(text: str) -> str:
         if word in low:
             return code
     return Discipline.OTHER
+
+
+def gender_from_text(text: str) -> str:
+    """«Женщины», «девушки», «девочки» → F; «Мужчины», «юноши», «мальчики» → M; иначе пусто."""
+    low = clean(text).lower()
+    female = any(w in low for w in ("женщин", "девушк", "девоч", "юниорк"))
+    male = any(w in low for w in ("мужчин", "юнош", "мальчик", "юниоры"))
+    if female and not male:
+        return "F"
+    if male and not female:
+        return "M"
+    return ""
 
 
 def discipline_from_code(code: str) -> str:
