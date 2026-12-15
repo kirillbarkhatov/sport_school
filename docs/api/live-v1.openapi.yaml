@@ -1,0 +1,530 @@
+openapi: 3.1.0
+info:
+  title: Онлайн-трансляция результатов — публичное API
+  version: 1.0.0
+paths:
+  /api/live/v1/events/{token}/:
+    get:
+      operationId: live_event
+      summary: 'Трансляция: статус, группы, live-состояние, версия'
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+        description: ETag прошлого ответа
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '304':
+          description: Данные не изменились (ETag совпал с If-None-Match)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет трансляции с таким токеном или группы
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Трансляция закрыта или ещё не опубликована
+  /api/live/v1/events/{token}/groups/{group_id}/:
+    get:
+      operationId: live_group_table
+      summary: 'Таблица группы: места, заезды, итог, отставание'
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+        description: ETag прошлого ответа
+      - in: path
+        name: group_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - groups
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupTable'
+          description: ''
+        '304':
+          description: Данные не изменились (ETag совпал с If-None-Match)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет трансляции с таким токеном или группы
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Трансляция закрыта или ещё не опубликована
+  /api/live/v1/events/{token}/groups/{group_id}/start-list/:
+    get:
+      operationId: live_group_start_list
+      summary: Стартовый порядок заезда с прогнозом старта
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+        description: ETag прошлого ответа
+      - in: path
+        name: group_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: run
+        schema:
+          type: integer
+          enum:
+          - 1
+          - 2
+        description: По умолчанию — текущий
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - groups
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartList'
+          description: ''
+        '304':
+          description: Данные не изменились (ETag совпал с If-None-Match)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет трансляции с таким токеном или группы
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Трансляция закрыта или ещё не опубликована
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    Event:
+      type: object
+      properties:
+        title:
+          type: string
+        date:
+          type: string
+          description: Дата из протокола, как в источнике
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        started:
+          type: boolean
+          description: Есть хотя бы один результат
+        finished:
+          type: boolean
+          description: Трансляция завершена или все группы закончили
+        version:
+          type: integer
+          description: Растёт при каждом изменении данных
+        generated_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupSummary'
+        live:
+          $ref: '#/components/schemas/LiveState'
+      required:
+      - date
+      - finished
+      - generated_at
+      - groups
+      - live
+      - started
+      - status
+      - title
+      - version
+    Focus:
+      type: object
+      properties:
+        group_id:
+          type:
+          - integer
+          - 'null'
+        run:
+          type: integer
+          maximum: 2
+          minimum: 1
+      required:
+      - group_id
+      - run
+    GroupSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        sheet_name:
+          type: string
+          description: Лист протокола (дисциплина / день)
+        name:
+          type: string
+        phase:
+          $ref: '#/components/schemas/PhaseEnum'
+        single_run:
+          type: boolean
+        current_run:
+          type: integer
+          maximum: 2
+          minimum: 1
+          description: Идущий или следующий заезд
+        total:
+          type: integer
+        finishers:
+          type: integer
+          description: С итоговым временем
+        out:
+          type: integer
+          description: Итог — статус (DNS/DNF/DSQ…)
+        waiting:
+          type: integer
+          description: Исход ещё не известен
+      required:
+      - current_run
+      - finishers
+      - id
+      - name
+      - out
+      - phase
+      - sheet_name
+      - single_run
+      - total
+      - waiting
+    GroupTable:
+      type: object
+      properties:
+        group:
+          $ref: '#/components/schemas/GroupSummary'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/TableRow'
+        after_run1:
+          type: array
+          items:
+            $ref: '#/components/schemas/TableRow'
+          description: Места после 1-го заезда (во время и после 2-го)
+      required:
+      - after_run1
+      - group
+      - rows
+    LastFinisher:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        group_id:
+          type:
+          - integer
+          - 'null'
+        run:
+          type: integer
+          maximum: 2
+          minimum: 1
+        result:
+          $ref: '#/components/schemas/RunValue'
+        place:
+          type:
+          - integer
+          - 'null'
+        finished_at:
+          type: string
+          format: date-time
+      required:
+      - birth_year
+      - club
+      - finished_at
+      - full_name
+      - group_id
+      - place
+      - result
+      - run
+      - start_number
+    LiveState:
+      type: object
+      properties:
+        focus:
+          oneOf:
+          - $ref: '#/components/schemas/Focus'
+          - type: 'null'
+          description: Группа и заезд, которые идут сейчас
+        last_finisher:
+          oneOf:
+          - $ref: '#/components/schemas/LastFinisher'
+          - type: 'null'
+        on_course:
+          type: array
+          items:
+            $ref: '#/components/schemas/Upcoming'
+          description: Первые в очереди фокусного заезда
+        next:
+          type: array
+          items:
+            $ref: '#/components/schemas/Upcoming'
+          description: Следующие за ними
+      required:
+      - focus
+      - last_finisher
+      - next
+      - on_course
+    PhaseEnum:
+      enum:
+      - not_started
+      - run1
+      - break_after_run1
+      - run2
+      - completed
+      type: string
+      description: |-
+        * `not_started` - not_started
+        * `run1` - run1
+        * `break_after_run1` - break_after_run1
+        * `run2` - run2
+        * `completed` - completed
+    RunValue:
+      type: object
+      properties:
+        ms:
+          type:
+          - integer
+          - 'null'
+          description: Время в миллисекундах; null — нет времени
+        status:
+          type:
+          - string
+          - 'null'
+          description: DNS, DNF, DSQ, МВ или текст судьи; null — нет
+        display:
+          type: string
+          description: 'Как в протоколе: «1:02.34», «DNF» или пусто'
+      required:
+      - display
+      - ms
+      - status
+    StartList:
+      type: object
+      properties:
+        group:
+          $ref: '#/components/schemas/GroupSummary'
+        run:
+          type: integer
+          maximum: 2
+          minimum: 1
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StartRow'
+      required:
+      - group
+      - rows
+      - run
+    StartRow:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        order:
+          type: integer
+          description: Номер в стартовом порядке заезда
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        result:
+          $ref: '#/components/schemas/RunValue'
+        eta:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Прогноз финиша для ожидающих
+      required:
+      - birth_year
+      - club
+      - eta
+      - full_name
+      - order
+      - result
+      - start_number
+      - state
+    StateEnum:
+      enum:
+      - waiting
+      - finished
+      - out
+      type: string
+      description: |-
+        * `waiting` - waiting
+        * `finished` - finished
+        * `out` - out
+    StatusEnum:
+      enum:
+      - running
+      - paused
+      - finished
+      type: string
+      description: |-
+        * `running` - running
+        * `paused` - paused
+        * `finished` - finished
+    TableRow:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        place:
+          type: integer
+        run1:
+          $ref: '#/components/schemas/RunValue'
+        run2:
+          oneOf:
+          - $ref: '#/components/schemas/RunValue'
+          - type: 'null'
+          description: null — однозаездная группа
+        total:
+          $ref: '#/components/schemas/RunValue'
+        gap_ms:
+          type:
+          - integer
+          - 'null'
+          description: Отставание от лидера, мс
+        waiting:
+          type: boolean
+          description: Ещё не прошёл текущий заезд
+        note:
+          type: string
+          description: Пометка судьи
+        auto_finalized:
+          type: boolean
+          description: DNS поставлен автоматически по таймауту
+        highlight:
+          type: boolean
+          description: Клуб выделен организатором
+        place_change:
+          type:
+          - integer
+          - 'null'
+          description: Изменение места после 2-го заезда
+        best_run1:
+          type: boolean
+        best_run2:
+          type: boolean
+      required:
+      - auto_finalized
+      - best_run1
+      - best_run2
+      - birth_year
+      - club
+      - full_name
+      - gap_ms
+      - highlight
+      - note
+      - place
+      - place_change
+      - run1
+      - run2
+      - start_number
+      - total
+      - waiting
+    Upcoming:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        eta:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Ориентировочное время финиша
+      required:
+      - birth_year
+      - club
+      - eta
+      - full_name
+      - start_number

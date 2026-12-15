@@ -30,6 +30,7 @@ google-api-python-client = "^2.202"
 google-auth = "^2.62"
 httpx = "^0.28"
 lxml = "^6.1"
+drf-spectacular = "^0.30"
 
 
 [tool.poetry.group.dev.dependencies]
