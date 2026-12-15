@@ -345,6 +345,39 @@ def tg_event(event):
     return event
 
 
+def test_telegram_link_post_gets_mini_app_button_by_flag(tg_event, settings):
+    """B10: кнопка «Открыть трансляцию» под ссылкой — по флагу в админке; включение правит пост на месте."""
+    from results.models import LiveFrontendSettings
+    from results.telegram import publish
+
+    settings.BOT_NAME = "test_bot"
+    settings.LIVE_TELEGRAM_APP = "live"
+    sent = []
+    counter = iter(range(100, 200))
+
+    async def fake_call(method, **kwargs):
+        sent.append((method, kwargs))
+        return SimpleNamespace(message_id=next(counter))
+
+    def buttons(kwargs):
+        markup = kwargs.get("reply_markup")
+        return [[(b.text, b.url) for b in row] for row in markup.inline_keyboard] if markup else None
+
+    with patch("results.telegram._call", fake_call):
+        services.ingest_snapshot(tg_event.pk, _sheets(), now=T0)
+        publish(tg_event.pk)
+        assert [buttons(kw) for _, kw in sent] == [None, None, None]  # флаг выключен по умолчанию
+        sent.clear()
+
+        LiveFrontendSettings.objects.create(telegram_button=True)
+        services.ingest_snapshot(tg_event.pk, _set(_sheets(), THETA_ROW, RUN1, "34.20"), now=T0 + timedelta(seconds=5))
+        publish(tg_event.pk)
+        link_edit = [kw for method, kw in sent if method == "edit_message_text" and buttons(kw)]
+        assert len(link_edit) == 1
+        token = tg_event.public_token
+        assert buttons(link_edit[0]) == [[("Открыть трансляцию", f"https://t.me/test_bot/live?startapp={token}")]]
+
+
 def test_telegram_cycle_send_then_edit_then_rotate(tg_event):
     from results.telegram import publish
 
