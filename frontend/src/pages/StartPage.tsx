@@ -5,6 +5,7 @@ import { clock, runText } from "../live/format";
 import { GroupTabs } from "../live/GroupTabs";
 import { Header } from "../live/Header";
 import { useStartList } from "../live/useGroup";
+import { FavStar, useFavorites } from "../live/favorites";
 
 /** Экран 5 «Стартовый порядок»: очередь заезда, год рождения, ориентировочное время или результат. */
 export function StartPage() {
@@ -79,11 +80,16 @@ export function StartPage() {
 }
 
 function StartLine({ row }: { row: StartRow }) {
+  const fav = useFavorites();
+  const classes = ["row", row.state !== "waiting" && "row-done", fav.isMarked(row) && "row-fav"].filter(Boolean);
   return (
-    <tr className={row.state === "waiting" ? "row" : "row row-done"}>
+    <tr className={classes.join(" ")}>
       <td className="c-place mono">{row.start_number}</td>
       <td className="c-name">
-        <span className="name">{row.full_name}</span>
+        <span className="name">
+          <FavStar athlete={row} />
+          {row.full_name}
+        </span>
         <span className="club">{row.club}</span>
       </td>
       <td className="c-year mono muted">{row.birth_year ?? ""}</td>

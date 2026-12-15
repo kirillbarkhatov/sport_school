@@ -7,12 +7,14 @@ import { Header } from "../live/Header";
 import { defaultGroupId, progress } from "../live/phase";
 import { PlaceChange, Place } from "../live/Place";
 import { useGroupTable } from "../live/useGroup";
+import { FavStar, useFavorites } from "../live/favorites";
 
 const TOP = 5;
 
 /** Экран 6 «Live»: последний финишёр, текущие места в группе, кто на трассе. */
 export function LivePage() {
   const { event } = useLive();
+  const fav = useFavorites();
   const [params, setParams] = useSearchParams();
   const fromQuery = Number(params.get("g"));
   const groupId = event.groups.some((g) => g.id === fromQuery) ? fromQuery : defaultGroupId(event);
@@ -55,6 +57,7 @@ export function LivePage() {
             {lastRow && <PlaceChange value={lastRow.place_change} inverse />}
           </div>
           <p className="finish-name">
+            {fav.isMarked(last) && "★ "}
             <span className="mono">№{last.start_number}</span> {last.full_name}
           </p>
           <p className="finish-club">{last.club}</p>
@@ -144,11 +147,16 @@ export function LivePage() {
 }
 
 function TopRow({ row }: { row: TableRow }) {
+  const fav = useFavorites();
+  const classes = ["top-row", row.highlight && "row-team", fav.isMarked(row) && "row-fav"].filter(Boolean).join(" ");
   return (
-    <li className={row.highlight ? "top-row row-team" : "top-row"}>
+    <li className={classes}>
       <Place value={row.place} />
       <span className="cell-name">
-        <span className="name">{row.full_name}</span>
+        <span className="name">
+          <FavStar athlete={row} />
+          {row.full_name}
+        </span>
         <span className="club">{row.club}</span>
       </span>
       <span className="mono">{runText(rankValue(row))}</span>

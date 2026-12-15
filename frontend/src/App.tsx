@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from "react-router";
 import { EventLayout } from "./live/EventLayout";
+import { FavoritesProvider } from "./live/favorites";
+import { FavEditPage } from "./pages/FavEditPage";
+import { FavPage } from "./pages/FavPage";
 import { LivePage } from "./pages/LivePage";
 import { FinalPage } from "./pages/FinalPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -18,17 +21,21 @@ function Home() {
 
 export function App() {
   return (
-    <Routes>
+    <FavoritesProvider>
+      <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/past" element={<PastPage />} />
       <Route path="/search" element={<SearchPage />} />
+      <Route path="/favorites" element={<FavEditPage />} />
       <Route path="/:token" element={<EventLayout />}>
         <Route index element={<LivePage />} />
         <Route path="table/:groupId" element={<TablePage />} />
         <Route path="start/:groupId" element={<StartPage />} />
         <Route path="final" element={<FinalPage />} />
+        <Route path="fav" element={<FavPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </FavoritesProvider>
   );
 }

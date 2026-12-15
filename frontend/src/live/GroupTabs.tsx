@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { Link, useOutletContext } from "react-router";
 import type { GroupSummary } from "../api/client";
+import type { LiveContext } from "./context";
+import { useFavorites } from "./favorites";
 import { GroupsDrawer } from "./GroupsDrawer";
 import { isRunning } from "./phase";
 
@@ -16,6 +19,8 @@ export function GroupTabs({
   onSelect: (id: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const fav = useFavorites();
+  const live = useOutletContext<LiveContext | undefined>();
   const preferred = [
     ...groups.filter((g) => g.id === selectedId),
     ...groups.filter((g) => g.id !== selectedId && isRunning(g)),
@@ -25,6 +30,11 @@ export function GroupTabs({
   const hidden = groups.length - shown.size;
   return (
     <nav className="tabs" aria-label="Группы">
+      {live && fav.count > 0 && (
+        <Link to={`/${encodeURIComponent(live.token)}/fav`} className="chip chip-fav" aria-label="Избранное">
+          ★ {fav.count}
+        </Link>
+      )}
       {groups
         .filter((g) => shown.has(g.id))
         .map((g) => (
