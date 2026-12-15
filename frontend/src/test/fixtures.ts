@@ -1,5 +1,16 @@
 /** Синтетическая трансляция (люди и клубы выдуманы) в форме ответов API v1 — типы из схемы. */
-import type { GroupSummary, GroupTable, LiveEvent, RunValue, StartList, TableRow } from "../api/client";
+import type {
+  EventList,
+  FinalProtocol,
+  GroupSummary,
+  GroupTable,
+  LiveEvent,
+  RunValue,
+  Schedule,
+  SearchHit,
+  StartList,
+  TableRow,
+} from "../api/client";
 
 const t = (ms: number, display: string): RunValue => ({ ms, status: null, display });
 const st = (status: string): RunValue => ({ ms: null, status, display: status });
@@ -172,3 +183,87 @@ export const start11run2: StartList = {
 };
 
 export const start11run1: StartList = { ...start11run2, run: 1, rows: start11run2.rows.slice(0, 1) };
+
+export const final: FinalProtocol = {
+  title: "Тестовый кубок, 1 этап",
+  date: "29.12.2026",
+  status: "finished",
+  finished: true,
+  version: 50,
+  groups: [table11, { group: g12, rows: [table11.rows[1]!], after_run1: [] }],
+};
+
+export const catalog: EventList = {
+  live: [
+    {
+      token: "tok",
+      title: "Тестовый кубок, 1 этап",
+      date: "29.12.2026",
+      status: "running",
+      started_at: "2026-12-29T08:00:00Z",
+      finished_at: null,
+      groups: 4,
+      participants: 18,
+    },
+  ],
+  past: [
+    {
+      token: "old1",
+      title: "Предсезонный старт",
+      date: "14.12.2026",
+      status: "finished",
+      started_at: "2026-12-14T08:00:00Z",
+      finished_at: "2026-12-14T12:00:00Z",
+      groups: 6,
+      participants: 71,
+    },
+    {
+      token: "old2",
+      title: "Закрытие сезона",
+      date: "22.03.2026",
+      status: "finished",
+      started_at: "2026-03-22T08:00:00Z",
+      finished_at: "2026-03-22T12:00:00Z",
+      groups: 9,
+      participants: 104,
+    },
+  ],
+};
+
+export const schedule: Schedule = {
+  items: [
+    {
+      title: "Открытие сезона",
+      date_start: "2026-12-28",
+      date_end: "2026-12-29",
+      venue: "Тестовая гора",
+      region: "",
+      disciplines: "GS",
+      official: true,
+      source: "Федерация А",
+      url: "https://federation.example/1/",
+    },
+    {
+      title: "Новогодний старт",
+      date_start: "2027-01-05",
+      date_end: null,
+      venue: "",
+      region: "",
+      disciplines: "SL",
+      official: false,
+      source: "Федерация Б",
+      url: "",
+    },
+  ],
+};
+
+export const searchHits: SearchHit[] = [
+  {
+    start_number: 7,
+    full_name: "Альфа Анна Тестовна",
+    club: "СШ Север",
+    birth_year: 2012,
+    event: { token: "tok", title: "Тестовый кубок, 1 этап", date: "29.12.2026" },
+    group: { id: 11, name: "Девушки 2012–2013" },
+  },
+];

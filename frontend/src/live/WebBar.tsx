@@ -8,7 +8,7 @@ export function WebBar({ token }: { token: string }) {
   return (
     <>
       <header className="web-bar">
-        <Link to={`/${encodeURIComponent(token)}`} className="web-brand">
+        <Link to="/" className="web-brand">
           <span className="web-logo" aria-hidden>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M3 20l7-12 4 6 2-3 5 9z" />
