@@ -5,6 +5,10 @@
 Основной источник — данные H7C (дисциплины, группы, уровень, вид соревнований); если их нет или формат
 изменился, разбирается список `<noscript>` с предупреждением. Ссылки на карточки берутся из страницы.
 
+Протокол (`/kalendar-i-rezultaty/protokoli/?pr_id=…`, C5): таблица результатов — колонки по заголовкам, места
+по итогу и попыткам, незачётные (DNS/DNF/DSQ) с попыткой, в которой получен статус. Из даты рождения
+сохраняется только год, контакты и документы в протоколе не публикуются.
+
 Карточка (`/kalendar-i-rezultaty/<id>/`): название, даты, место, регион, статус, № ЕКП, категория и протоколы,
 сгруппированные по дню и дисциплине. Имена судей и призёров не извлекаются: для данных федерации они не нужны,
 результаты берутся из протоколов (C5).
@@ -22,11 +26,17 @@ from federations.parsers.base import (
     CompetitionRecord,
     ParseError,
     ParseResult,
+    ProtocolData,
     ProtocolRef,
+    ResultRow,
+    RunResult,
     clean,
     discipline_from_code,
     discipline_from_text,
     gender_from_text,
+    parse_decimal,
+    parse_ru_date,
+    parse_time_ms,
 )
 
 CARD_PATH = re.compile(r"/kalendar-i-rezultaty/(\d+)/?$")
@@ -268,3 +278,195 @@ def parse_card(content: str | bytes, url: str) -> CompetitionCard:
         raw={"status": status, "category": category, "chips": chips},
     )
     return CompetitionCard(competition=competition, protocols=tuple(protocols))
+
+
+# --- Протокол (C5) -------------------------------------------------------------------------------
+
+PROFILE_PATH = re.compile(r"/sportsmeny/(\d+)/?$")
+STATUSES = ("DNS", "DNF", "DSQ")
+# заголовок колонки → поле (сравнение по началу, без учёта регистра)
+COLUMNS = {
+    "место": "place",
+    "номер": "bib",
+    "спортсмен": "name",
+    "дата рождения": "birth",
+    "год рождения": "birth",
+    "г.р": "birth",
+    "разряд": "rank",
+    "команда": "team",
+    "регион": "region",
+    "fis": "fis",
+    "рускод": "ruscode",
+    "спб-код": "spb",
+    "ло-код": "lo",
+    "очки соревнования": "points",
+    "очки кубка": "cup_points",
+    "выполнен разряд": "rank_achieved",
+    "попытка 1": "run1",
+    "попытка 2": "run2",
+    "1-я": "run1",
+    "2-я": "run2",
+    "результат": "total",
+    "отставание": "gap",
+}
+
+
+def _column_map(table) -> dict[int, str]:
+    mapping = {}
+    for index, th in enumerate(table.xpath("./thead/tr[1]/th")):
+        label = clean(th.text_content()).lower()
+        for prefix, name in COLUMNS.items():
+            if label.startswith(prefix) and name not in mapping.values():
+                mapping[index] = name
+                break
+    return mapping
+
+
+def _int(text: str) -> int | None:
+    value = clean(text)
+    return int(value) if value.isdigit() else None
+
+
+def _birth_year(text: str) -> int | None:
+    m = re.search(r"(19|20)\d\d", clean(text))
+    return int(m.group()) if m else None
+
+
+def _run(cell, number: int) -> RunResult | None:
+    raw = clean(cell.text_content())
+    if not raw:
+        return None
+    small = cell.xpath(".//small")
+    place = _int(clean(small[0].text_content()).strip("()")) if small else None
+    time_text = clean("".join(cell.xpath("./text()"))) or raw.split("(")[0]
+    ms = parse_time_ms(time_text)
+    status = time_text.upper() if time_text.upper() in STATUSES else ""
+    return RunResult(run=number, ms=ms, place=place, raw=status or time_text)
+
+
+def _status_group(text: str) -> tuple[str, int | None]:
+    """«DNF — не финишировали в 1-й попытке · 9» → ("DNF", 1)."""
+    value = clean(text)
+    status = next((s for s in STATUSES if value.upper().startswith(s)), "")
+    run = re.search(r"(\d)-й\s+попытк", value)
+    return status, int(run.group(1)) if run else None
+
+
+def _row(tr, columns: dict[int, str], index: int, group: tuple[str, int | None], url: str) -> ResultRow | None:
+    cells = tr.xpath("./td")
+    by_name = {columns[i]: cell for i, cell in enumerate(cells) if i in columns}
+    name_cell = by_name.get("name")
+    if name_cell is None:
+        return None
+    name_node = next(iter(name_cell.xpath("./a | ./b")), None)
+    name = clean(name_node.text_content()) if name_node is not None else clean(name_cell.text_content())
+    if not name:
+        return None
+    profile, athlete_id = "", ""
+    link = next(iter(name_cell.xpath(".//a[@href]")), None)
+    if link is not None:
+        profile = urljoin(url, link.get("href"))
+        m = PROFILE_PATH.search(urlparse(profile).path)
+        athlete_id = m.group(1) if m else ""
+
+    def text(field: str) -> str:
+        cell = by_name.get(field)
+        return clean(cell.text_content()) if cell is not None else ""
+
+    place_cell = by_name.get("place")
+    place_text = ""
+    if place_cell is not None:
+        overall = place_cell.xpath(f".//*[{_cls('pv0')}]")
+        place_text = clean((overall[0] if overall else place_cell).text_content())
+    runs = tuple(r for n in (1, 2) if (cell := by_name.get(f"run{n}")) is not None and (r := _run(cell, n)))
+    total_ms = parse_time_ms(text("total"))
+    status = place_text.upper() if place_text.upper() in STATUSES else group[0]
+    if not status:
+        status = "FINISHED" if total_ms is not None else "UNKNOWN"
+    identifiers = tuple(
+        (kind, text(kind)) for kind in ("fis", "ruscode", "spb", "lo") if re.search(r"\w", text(kind))
+    )  # прочерк «—» — кода нет
+    spb_inactive = bool(by_name.get("spb") is not None and by_name["spb"].xpath(".//*[contains(@title, 'неактив')]"))
+    return ResultRow(
+        row_index=index,
+        name_raw=name,
+        status=status,
+        place=_int(place_text) if status == "FINISHED" else None,
+        status_run=group[1] if status in STATUSES else None,
+        bib=_int(text("bib")),
+        birth_year=_birth_year(text("birth")),
+        team=text("team"),
+        region=text("region"),
+        rank_before=text("rank"),
+        rank_achieved=text("rank_achieved"),
+        points=parse_decimal(text("points")),
+        cup_points=parse_decimal(text("cup_points")),
+        total_ms=total_ms if status == "FINISHED" else None,
+        gap_ms=parse_time_ms(text("gap")) if status == "FINISHED" else None,
+        runs=runs,
+        athlete_external_id=athlete_id,
+        profile_url=profile,
+        identifiers=identifiers,
+        raw={"spb_code_inactive": True} if spb_inactive else {},
+    )
+
+
+def parse_protocol(content: str | bytes, url: str) -> ParseResult[ProtocolData]:
+    """Протокол со всеми строками, включая незачётные. Нет таблицы или строк — `ParseError`."""
+    doc = _doc(content)
+    pr_id = _protocol_id(url)
+    if pr_id is None:
+        raise ParseError(f"Адрес не похож на протокол (нет pr_id): {url}")
+    title = clean("".join(doc.xpath(f"//*[{_cls('p-name')}]//text()")))
+    tables = [t for t in doc.xpath("//table") if t.xpath("./thead/tr/th")]
+    table = next((t for t in tables if "name" in _column_map(t).values()), None)
+    if table is None:
+        raise ParseError("В протоколе нет таблицы результатов с колонкой «Спортсмен» — вёрстка изменилась?")
+    columns = _column_map(table)
+    result: ParseResult[ProtocolData] = ParseResult()
+    rows: list[ResultRow] = []
+    group: tuple[str, int | None] = ("", None)
+    for tr in table.xpath("./tbody/tr"):
+        cells = tr.xpath("./td")
+        if len(cells) == 1 and cells[0].get("colspan"):
+            group = _status_group(cells[0].text_content())
+            continue
+        row = _row(tr, columns, len(rows), group, url)
+        if row is None:
+            result.warnings.append(f"Строка без ФИО пропущена: {clean(tr.text_content())[:60]}")
+            continue
+        rows.append(row)
+    if not rows:
+        raise ParseError("В таблице протокола нет ни одной строки")
+    comp_link = next(iter(doc.xpath(f"//a[{_cls('p-comp')}][@href]")), None)
+    comp_id = ""
+    if comp_link is not None:
+        m = CARD_PATH.search(urlparse(urljoin(url, comp_link.get("href"))).path)
+        comp_id = m.group(1) if m else ""
+    comp_id = comp_id or parse_qs(urlparse(url).query).get("compt", [""])[0]
+    chips = [clean(c.text_content()) for c in doc.xpath(f"//*[{_cls('p-hero')}]//*[{_cls('p-chip')}]")]
+    day = next((d for c in chips if (d := parse_ru_date(c))), None)
+    discipline_chip = next((c for c in chips if re.search(r"\b(SL|GS|SG|DH|AC|PSL)\b", c)), "")
+    _, discipline, discipline_raw = _group_heading(discipline_chip)
+    group_chip = next(
+        (c for c in chips if gender_from_text(c) or re.search(r"\bU\d+|\d{4}", c) and not parse_ru_date(c)), ""
+    )
+    declared = re.search(r"(\d+)\s*</b>\s*<span>\s*участник", lxml_html.tostring(doc, encoding="unicode"))
+    if declared and int(declared.group(1)) != len(rows):
+        result.warnings.append(f"В протоколе заявлено {declared.group(1)} участников, разобрано строк: {len(rows)}")
+    result.items.append(
+        ProtocolData(
+            external_id=f"{comp_id}:{pr_id}" if comp_id else pr_id,
+            url=url,
+            title=title,
+            competition_external_id=comp_id,
+            date=day,
+            discipline=discipline,
+            discipline_raw=discipline_raw,
+            group=group_chip,
+            gender=gender_from_text(group_chip) or gender_from_text(title),
+            rows=tuple(rows),
+            raw={"chips": chips, "columns": sorted(set(columns.values()))},
+        )
+    )
+    return result

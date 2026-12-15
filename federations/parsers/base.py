@@ -7,6 +7,7 @@
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from federations.models import Discipline
 
@@ -73,6 +74,55 @@ class CompetitionCard:
 
     competition: CompetitionRecord
     protocols: tuple[ProtocolRef, ...] = ()
+
+
+@dataclass(frozen=True)
+class RunResult:
+    run: int
+    ms: int | None
+    place: int | None = None
+    raw: str = ""
+
+
+@dataclass(frozen=True)
+class ResultRow:
+    """Строка протокола. Персональные данные — только опубликованные и нужные для результатов (ADR-0002)."""
+
+    row_index: int
+    name_raw: str
+    status: str  # FINISHED, DNS, DNF, DSQ, UNKNOWN — как RaceResult.Status
+    place: int | None = None
+    status_run: int | None = None  # в какой попытке получен статус
+    bib: int | None = None
+    birth_year: int | None = None
+    team: str = ""
+    region: str = ""
+    rank_before: str = ""
+    rank_achieved: str = ""
+    points: Decimal | None = None
+    cup_points: Decimal | None = None
+    total_ms: int | None = None
+    gap_ms: int | None = None
+    runs: tuple[RunResult, ...] = ()
+    athlete_external_id: str = ""
+    profile_url: str = ""
+    identifiers: tuple[tuple[str, str], ...] = ()  # (kind, value): fis, ruscode, spb, lo
+    raw: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProtocolData:
+    external_id: str
+    url: str
+    title: str
+    competition_external_id: str = ""
+    date: date | None = None
+    discipline: str = Discipline.UNKNOWN
+    discipline_raw: str = ""
+    group: str = ""
+    gender: str = ""
+    rows: tuple[ResultRow, ...] = ()
+    raw: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -176,3 +226,42 @@ def gender_from_text(text: str) -> str:
 
 def discipline_from_code(code: str) -> str:
     return _DISCIPLINE_CODES.get(clean(code).upper(), Discipline.OTHER)
+
+
+def parse_time_ms(text: str) -> int | None:
+    """«1:36.03», «48.25», «+0:00.82», «1:02:03.4» → миллисекунды; не время — None."""
+    value = clean(text).lstrip("+").replace(",", ".")
+    m = re.fullmatch(r"(?:(\d+):)?(?:(\d{1,2}):)?(\d{1,2})(?:\.(\d{1,3}))?", value)
+    if not m or not value:
+        return None
+    a, b, sec, frac = m.groups()
+    hours, minutes = (int(a), int(b)) if b is not None else (0, int(a or 0))
+    ms = int((frac or "0").ljust(3, "0"))
+    return ((hours * 60 + minutes) * 60 + int(sec)) * 1000 + ms
+
+
+def parse_decimal(text: str) -> Decimal | None:
+    value = clean(text).replace(",", ".")
+    if not value:
+        return None
+    try:
+        return Decimal(value)
+    except InvalidOperation:
+        return None
+
+
+def parse_ru_date(text: str) -> date | None:
+    """«6 декабря 2026» или «06.12.2026»."""
+    value = clean(text).lower()
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", value)
+    if m:
+        day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.search(r"(\d{1,2})\s+([а-я]+)\s+(\d{4})", value)
+        if not m or not month_number(m.group(2)):
+            return None
+        day, month, year = int(m.group(1)), month_number(m.group(2)), int(m.group(3))
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
