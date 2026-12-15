@@ -173,7 +173,7 @@ def test_one_run_per_source_and_no_double_execution(fgs, factory):
 def test_unsupported_scopes(factory):
     ski = FedSource.objects.get(code="ski47")
     assert _run(ski, SyncRun.Scope.COMPETITIONS, factory).status == SyncRun.Status.FAILED
-    assert "C8" in _run(ski, SyncRun.Scope.ATHLETES, factory).error
+    assert "нет каталога спортсменов" in _run(ski, SyncRun.Scope.ATHLETES, factory).error
 
 
 def test_management_command(fgs, factory):

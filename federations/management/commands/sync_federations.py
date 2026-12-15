@@ -18,6 +18,7 @@ class Command(BaseCommand):
         parser.add_argument("--reparse", action="store_true", help="Разобрать заново сохранённый HTML без сети")
         parser.add_argument("--all", action="store_true", help="Протоколы: и уже разобранные (проверить версии)")
         parser.add_argument("--force", action="store_true", help="Импортировать, даже если страница не изменилась")
+        parser.add_argument("--cards", action="store_true", help="Спортсмены: ещё и карточки (не больше --limit)")
         parser.add_argument("--async", dest="run_async", action="store_true", help="Поставить в очередь Celery")
 
     def handle(self, *args, **opts):
@@ -27,10 +28,15 @@ class Command(BaseCommand):
                 f"Нет источника {opts['source']}: {', '.join(FedSource.objects.values_list('code', flat=True))}"
             )
         scope = SyncRun.Scope.REPARSE if opts["reparse"] else opts["scope"]
-        params = {k: opts[k] for k in ("limit", "season", "all", "force") if opts[k]}
+        params = {k: opts[k] for k in ("limit", "season", "all", "force", "cards") if opts[k]}
         if opts["reparse"] and opts["scope"] != SyncRun.Scope.REPARSE:
             params["kinds"] = [
-                {"calendar": "calendar", "competitions": "competition", "protocols": "protocol"}.get(opts["scope"], "")
+                {
+                    "calendar": "calendar",
+                    "competitions": "competition",
+                    "protocols": "protocol",
+                    "athletes": "athlete",
+                }.get(opts["scope"], "")
             ]
         run = sync.start_run(source, scope, params=params, dry_run=opts["dry_run"])
         if opts["run_async"]:

@@ -45,7 +45,15 @@ def _season() -> str:
 class FedSourceAdmin(admin.ModelAdmin):
     list_display = ("code", "name", "base_url", "is_active", "blocked_until", "blocked_reason")
     list_filter = ("is_active",)
-    actions = ("run_calendar", "run_competitions", "run_protocols", "run_reparse", "unblock")
+    actions = (
+        "run_calendar",
+        "run_competitions",
+        "run_protocols",
+        "run_athletes",
+        "run_athlete_cards",
+        "run_reparse",
+        "unblock",
+    )
 
     @admin.action(description="Запустить: календарь")
     def run_calendar(self, request, queryset):
@@ -58,6 +66,14 @@ class FedSourceAdmin(admin.ModelAdmin):
     @admin.action(description="Запустить: новые протоколы текущего сезона")
     def run_protocols(self, request, queryset):
         _launch(self, request, queryset, SyncRun.Scope.PROTOCOLS, season=_season())
+
+    @admin.action(description="Запустить: каталог спортсменов и связь результатов по кодам")
+    def run_athletes(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.ATHLETES)
+
+    @admin.action(description="Запустить: каталог и карточки спортсменов (долго: пауза на каждую карточку)")
+    def run_athlete_cards(self, request, queryset):
+        _launch(self, request, queryset, SyncRun.Scope.ATHLETES, cards=True)
 
     @admin.action(description="Разобрать заново из сохранённого HTML (без обращения к сайту)")
     def run_reparse(self, request, queryset):

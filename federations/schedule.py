@@ -5,6 +5,7 @@ Beat вызывает задачу `federations.scheduled_sync` с одним и
 - current (раз в 6 ч) — карточки и протоколы текущих стартов (начало за последние `CURRENT_DAYS` дней).
   Протоколы берутся все, а не только новые: судьи правят протокол после старта, а клиент всё равно
   не скачивает страницу заново, если сайт ответил «не изменилась».
+- athletes (раз в сутки) — каталог спортсменов без карточек и связь результатов по кодам (C8).
 
 Задача только создаёт запуски `SyncRun` (в параметрах `scheduled: true`) и ставит их в очередь сборщика: один
 поток на сайт и паузы обеспечивают воркер `-c 1` и клиент. Источник пропускается, если он выключен, остановлен
@@ -35,6 +36,7 @@ PLANS: dict[str, list[tuple[str, dict]]] = {
         (SyncRun.Scope.COMPETITIONS, {"days": CURRENT_DAYS}),
         (SyncRun.Scope.PROTOCOLS, {"days": CURRENT_DAYS, "all": True}),
     ],
+    "athletes": [(SyncRun.Scope.ATHLETES, {})],
 }
 
 
@@ -46,6 +48,8 @@ def _supports(source: FedSource, scope: str) -> bool:
         return adapter.parse_card is not None
     if scope == SyncRun.Scope.PROTOCOLS:
         return adapter.parse_protocol is not None
+    if scope == SyncRun.Scope.ATHLETES:
+        return adapter.parse_athlete_list is not None
     return True
 
 

@@ -497,7 +497,7 @@ CELERY_BEAT_SCHEDULE = {
         "task": "results.watchdog",
         "schedule": 30.0,
     },
-    # C9: сбор с сайтов федераций — календари раз в 12 ч, текущие старты раз в 6 ч (federations/schedule.py)
+    # C9: сбор с сайтов федераций — календари раз в 12 ч, текущие старты раз в 6 ч, каталог спортсменов раз в сутки
     "federations-calendar": {
         "task": "federations.scheduled_sync",
         "schedule": crontab(hour="1,13", minute=15),
@@ -507,6 +507,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "federations.scheduled_sync",
         "schedule": crontab(hour="2,8,14,20", minute=40),
         "args": ("current",),
+    },
+    "federations-athletes": {
+        "task": "federations.scheduled_sync",
+        "schedule": crontab(hour=4, minute=20),
+        "args": ("athletes",),
     },
     "ensure-monthly-contract-services": {
         "task": "school.tasks.ensure_monthly_contract_services",
@@ -604,6 +609,7 @@ if not DOCS_AI_ORCHESTRATOR_ENABLED:
 if not FEDERATIONS_SYNC_SCHEDULE_ENABLED:
     CELERY_BEAT_SCHEDULE.pop("federations-calendar", None)
     CELERY_BEAT_SCHEDULE.pop("federations-current", None)
+    CELERY_BEAT_SCHEDULE.pop("federations-athletes", None)
 
 AI_ASSISTANT_ENABLED = os.getenv("AI_ASSISTANT_ENABLED", "False") == "True"
 AI_ASSISTANT_BASE_URL = os.getenv("AI_ASSISTANT_BASE_URL", "http://109.207.171.231")
