@@ -194,7 +194,9 @@ def apply_plan(plan: Plan, *, uploaded_by=None) -> Result:
     Повторный запуск ничего не дублирует: файл узнаётся по хешу, связь — по паре документ + спортсмен."""
     result = Result()
     by_hash: dict[str, Document] = {}
-    for item in plan.items:
+    # Архив — первым, выбранная действующая версия — последней: сверка справок (reconcile_athlete_certificate_validity)
+    # среди справок без срока считает действующей самую новую по created_at — она должна совпасть с выбором импорта.
+    for item in sorted(plan.items, key=lambda i: (not i.archive, i.actual)):
         with transaction.atomic():
             document = by_hash.get(item.sha256)
             if document is None and item.existing_document_id:
@@ -210,8 +212,10 @@ def apply_plan(plan: Plan, *, uploaded_by=None) -> Result:
             by_hash[item.sha256] = document
             if _skip_ai(document):
                 result.ai_skipped += 1
+            if item.duplicate_of is not None:
+                continue  # точный дубль: документ общий, связь создаёт оригинал
             if len(item.athlete_ids) != 1 or not item.doc_type:
-                result.unlinked += item.duplicate_of is None
+                result.unlinked += 1
                 continue
             athlete_id = item.athlete_ids[0]
             if AthleteDocument.objects.filter(document=document, athlete_id=athlete_id).exists():
