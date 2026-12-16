@@ -25,11 +25,11 @@ pytestmark = pytest.mark.django_db
 
 def test_organization_required_in_models_and_database():
     models = org_owned_models()
-    assert len(models) == 46
+    assert len(models) == 48
     assert all(not m._meta.get_field("organization").null for m in models)
     from organizations.management.commands.stage4_check import _required_organization_columns
 
-    assert _required_organization_columns(models) == 46
+    assert _required_organization_columns(models) == 48
 
 
 def test_row_without_organization_is_rejected_by_database():
@@ -52,7 +52,7 @@ def test_stage4_check_reports_r26(capsys):
 
     import_legacy()
     call_command("stage4_check", "--release", "r2")
-    assert "R2-6: обязательная организация (NOT NULL) у 46 из 46 моделей" in capsys.readouterr().out
+    assert "R2-6: обязательная организация (NOT NULL) у 48 из 48 моделей" in capsys.readouterr().out
 
 
 # --- Уникальность внутри организации -------------------------------------------------------------------------
