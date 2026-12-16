@@ -177,6 +177,7 @@ class Result:
     reused: int = 0
     linked: int = 0
     already_linked: int = 0
+    made_actual: int = 0
     unlinked: int = 0
     ai_skipped: int = 0
 
@@ -218,15 +219,21 @@ def apply_plan(plan: Plan, *, uploaded_by=None) -> Result:
                 result.unlinked += 1
                 continue
             athlete_id = item.athlete_ids[0]
-            if AthleteDocument.objects.filter(document=document, athlete_id=athlete_id).exists():
-                result.already_linked += 1
-                continue
             actual = (
                 item.actual
                 and not AthleteDocument.objects.filter(
                     athlete_id=athlete_id, doc_type=item.doc_type, is_actual=True
                 ).exists()
             )
+            existing = AthleteDocument.objects.filter(document=document, athlete_id=athlete_id).first()
+            if existing is not None:
+                result.already_linked += 1
+                if actual and existing.doc_type == item.doc_type and not existing.is_actual:
+                    # файл был привязан раньше недействующим, а действующего этого типа нет — им станет он
+                    existing.is_actual = True
+                    existing.save(update_fields=["is_actual"])
+                    result.made_actual += 1
+                continue
             AthleteDocument.objects.create(
                 athlete_id=athlete_id, document=document, doc_type=item.doc_type, is_actual=actual
             )
