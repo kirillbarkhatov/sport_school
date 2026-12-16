@@ -10,6 +10,9 @@ class Migration(migrations.Migration):
     dependencies = [
         ("organizations", "0002_ksclub_and_system_roles"),
         ("school", "0054_person_is_external"),
+        # сид групп (classes 0002) создаёт school.Group без организации — он должен пройти до NOT NULL;
+        # без этой зависимости порядок на чистой базе держался случайно и ломался от новых приложений
+        ("classes", "0002_seed_training_templates"),
     ]
 
     operations = [
