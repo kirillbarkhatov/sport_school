@@ -24,3 +24,7 @@ secrets/
 frontend/node_modules/
 frontend/dist/
 frontend/coverage/
+# Локальные данные разработчика: реальные документы, выгрузки, отчёты (BL-47) — не в контекст сборки
+.local/
+CLAUDE.local.md
+.claude/settings.local.json
