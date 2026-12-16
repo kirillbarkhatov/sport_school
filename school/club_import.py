@@ -85,6 +85,16 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+SIGNATURES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG", ".png"), (b"%PDF", ".pdf"))
+
+
+def sniff_suffix(path: Path) -> str:
+    """Расширение по содержимому — для файлов без расширения в имени (в папке клуба такие встречаются)."""
+    with path.open("rb") as handle:
+        head = handle.read(8)
+    return next((suffix for magic, suffix in SIGNATURES if head.startswith(magic)), "")
+
+
 @dataclass
 class Item:
     path: Path
@@ -96,6 +106,7 @@ class Item:
     existing_document_id: int | None = None
     duplicate_of: Path | None = None
     actual: bool = False
+    suffix: str = ""
 
 
 @dataclass
@@ -135,7 +146,8 @@ def build_plan(source: Path, *, today=None) -> Plan:
     seen: dict[str, Path] = {}
     for path in sorted(p for p in source.rglob("*") if p.is_file()):
         relative = path.relative_to(source)
-        if path.suffix.lower() not in EXTENSIONS:
+        suffix = path.suffix.lower() or sniff_suffix(path)
+        if suffix not in EXTENSIONS:
             plan.skipped_extensions += 1
             continue
         digest = sha256_of(path)
@@ -147,6 +159,7 @@ def build_plan(source: Path, *, today=None) -> Plan:
             archive=is_archive(relative),
             athlete_ids=match_athletes(path.name, candidates),
             existing_document_id=known.get(digest),
+            suffix=suffix,
             duplicate_of=seen.get(digest),
         )
         seen.setdefault(digest, relative)
@@ -273,12 +286,12 @@ def apply_plan(plan: Plan, *, uploaded_by=None) -> Result:
 
 
 def _store(item: Item, uploaded_by) -> Document:
-    suffix = item.path.suffix.lower()
+    suffix = item.suffix or item.path.suffix.lower()
     name = f"{STORAGE_PREFIX}/{timezone.localdate():%Y/%m}/{uuid.uuid4().hex}{suffix}"
     stored_name = default_storage.save(name, ContentFile(item.path.read_bytes()))
     document = Document(
         original_name=item.path.name[:255],
-        mime_type=mimetypes.guess_type(item.path.name)[0] or "",
+        mime_type=mimetypes.guess_type(f"x{suffix}")[0] or "",
         content_hash=item.sha256,
         uploaded_by=uploaded_by,
         description="Импорт папки клуба (BL-41)" + (", архив" if item.archive else ""),

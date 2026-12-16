@@ -190,3 +190,15 @@ def test_oms_file_linked_as_certificate_is_retyped(club):
     with organization_context(org):
         actual_med = AthleteDocument.objects.get(athlete=anna, doc_type=DocumentType.MED_CERT, is_actual=True)
     assert actual_med.document.original_name == "Образцова справка 2026.pdf"
+
+
+def test_file_without_extension_is_recognized_by_content(club):
+    org, source, _, _ = club
+    (source / "Архив" / "Образцова справка 2023").write_bytes(b"\xff\xd8\xff\xe0 synthetic jpeg")
+    (source / "без расширения").write_bytes(b"plain text")
+    output = _run(org, source, "--dry-run")
+    assert "files: 9" in output and "skipped_extensions: 2" in output
+    _run(org, source)
+    with organization_context(org):
+        document = Document.objects.get(original_name="Образцова справка 2023")
+    assert document.file.name.endswith(".jpg") and document.mime_type == "image/jpeg"
