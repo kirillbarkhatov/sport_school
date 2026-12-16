@@ -264,6 +264,25 @@ paths:
           description: ''
 components:
   schemas:
+    Athlete:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+      required:
+      - birth_year
+      - club
+      - full_name
+      - start_number
     Correction:
       type: object
       properties:
@@ -412,6 +431,33 @@ components:
       - status
       - title
       - token
+    ExpectedStart:
+      type: object
+      properties:
+        start_number:
+          type: integer
+        full_name:
+          type: string
+          description: ФИО полностью, как в протоколе (BL-13)
+        club:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        eta:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'Ориентировочное время старта (расчёт: прогноз финиша минус
+            типичное время заезда); в прошлом — вероятно, уже на трассе'
+      required:
+      - birth_year
+      - club
+      - eta
+      - full_name
+      - start_number
     FinalProtocol:
       type: object
       properties:
@@ -580,18 +626,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Upcoming'
-          description: Первые в очереди фокусного заезда
+          description: 'Устарело (B18), оставлено для открытых старых версий: первые
+            в очереди, eta — финиш'
         next:
           type: array
           items:
             $ref: '#/components/schemas/Upcoming'
-          description: Следующие за ними
+          description: 'Устарело (B18): следующие за on_course'
+        upcoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpectedStart'
+          description: 'Ожидаемые старты фокусного заезда по стартовому порядку: сигнала
+            старта нет, это расчёт'
+        missing:
+          type: array
+          items:
+            $ref: '#/components/schemas/Athlete'
+          description: Без результата, хотя следующие по порядку уже финишировали
+            (вероятно, DNS без отметки); только 1-й заезд
       required:
       - correction
       - focus
       - last_finisher
+      - missing
       - next
       - on_course
+      - upcoming
     PhaseEnum:
       enum:
       - not_started

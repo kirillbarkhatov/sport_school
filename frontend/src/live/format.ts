@@ -29,6 +29,14 @@ export function isOut(value: RunValue | null | undefined): boolean {
 }
 
 /** Часы и минуты по местному времени: «11:42». */
+/** Ожидаемый старт (B18): «≈ 12:41»; если расчётное время уже прошло — «сейчас» (вероятно, на трассе). */
+export function startEta(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return "";
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return "";
+  return at <= now + 15_000 ? "сейчас" : `≈ ${clock(iso)}`;
+}
+
 export function clock(iso: string | null | undefined, withSeconds = false): string {
   if (!iso) return "";
   const date = new Date(iso);
