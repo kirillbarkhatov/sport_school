@@ -15,4 +15,7 @@ urlpatterns = [
     path("athletes/", views.AthleteListView.as_view(), name="athletes"),
     path("athletes/<int:athlete_id>/", views.AthleteDetailView.as_view(), name="athlete"),
     path("athletes/<int:athlete_id>/trainings/", views.AthleteTrainingsView.as_view(), name="athlete-trainings"),
+    path("athletes/<int:athlete_id>/documents/", views.AthleteDocumentsView.as_view(), name="athlete-documents"),
+    path("submissions/<int:submission_id>/link/", views.SubmissionFileLinkView.as_view(), name="submission-link"),
+    path("files/<str:token>/", views.SubmissionFileView.as_view(), name="submission-file"),
 ]

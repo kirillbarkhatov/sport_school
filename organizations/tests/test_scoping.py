@@ -92,7 +92,7 @@ OTHER = {"KS": "OT", "OT": "KS"}
 
 
 def test_every_org_owned_model_has_organization_field():
-    assert len(org_owned_models()) == 48
+    assert len(org_owned_models()) == 49
 
 
 def test_historical_rows_backfilled_idempotently(two_orgs):

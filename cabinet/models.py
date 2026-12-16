@@ -1,0 +1,45 @@
+"""Документы, которые представитель загружает из Кабинета (BL-38). Новая таблица: существующие не меняются.
+
+Загрузка не становится документом спортсмена сразу: её проверяет сотрудник (принять — со сроком, отклонить —
+с причиной). Принятая загрузка становится `AthleteDocument` (действующим), прежний документ того же типа — историей.
+"""
+
+from django.conf import settings
+from django.db import models
+
+from organizations.scoping import OrgOwned
+from school.models import Athlete, AthleteDocument, Document, DocumentType
+
+
+class DocumentSubmission(OrgOwned):
+    class Status(models.TextChoices):
+        PENDING = "pending", "На проверке"
+        ACCEPTED = "accepted", "Принят"
+        REJECTED = "rejected", "Отклонён"
+
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name="document_submissions")
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="submissions")
+    doc_type = models.CharField(max_length=50, choices=DocumentType.choices, verbose_name="Тип документа")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="document_submissions"
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reject_reason = models.CharField(max_length=200, blank=True, verbose_name="Причина отклонения")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    athlete_document = models.ForeignKey(
+        AthleteDocument, on_delete=models.SET_NULL, null=True, blank=True, related_name="submissions"
+    )
+    notified_at = models.DateTimeField(null=True, blank=True, verbose_name="Уведомление о решении отправлено")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Документ из Кабинета"
+        verbose_name_plural = "Документы из Кабинета"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["athlete", "submitted_by"])]
+
+    def __str__(self):
+        return f"{self.get_doc_type_display()} — {self.get_status_display()}"

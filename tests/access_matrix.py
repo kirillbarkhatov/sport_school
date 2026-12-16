@@ -18,6 +18,7 @@ EXPECTED = {
     "GET classes:class_list": (302, 302, 200, 200, 200, 200, 200),
     "GET classes:class_notify": (302, 403, 403, 403, 403, 403, 200),
     "GET classes:class_update": (302, 302, 403, 200, 200, 200, 200),
+    "GET document_review:list": (302, 403, 403, 403, 403, 403, 200),  # BL-38: только суперпользователь (BL-45)
     "GET groups:group_create": (302, 302, 403, 200, 200, 200, 200),
     "GET groups:group_delete": (302, 302, 404, 404, 404, 404, 200),
     "GET groups:group_detail": (302, 302, 404, 404, 404, 404, 200),

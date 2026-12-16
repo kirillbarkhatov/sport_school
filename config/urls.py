@@ -46,6 +46,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("organizations.urls", namespace="organizations")),  # R3: /platform/, /org/, /join/
     path("access/", include("access.urls", namespace="access")),  # BL-35: доступ представителей
+    path("documents/review/", include("cabinet.review_urls", namespace="document_review")),  # BL-38
     path("results/", include("results.urls", namespace="results")),
     path("", include("school.urls", namespace="school")),
     path("", include("users.urls", namespace="users")),

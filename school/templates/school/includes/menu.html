@@ -63,6 +63,12 @@
                         <i class="bi bi-card-checklist"></i>
                         Документы сезона
                     </a>
+                    {% if user.is_superuser %}
+                    <a class="nav-link d-flex align-items-center gap-2 {% if path|starts_with:'/documents/review' %}active{% endif %}" href="{% url 'document_review:list' %}">
+                        <i class="bi bi-inbox"></i>
+                        Документы на проверку
+                    </a>
+                    {% endif %}
 
                     {% if user.is_staff or user.is_superuser %}
                     <span class="nav-section-title mt-3">Разделы находящиеся в разработке</span>
