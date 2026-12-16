@@ -100,7 +100,7 @@ class SyncRunAdmin(admin.ModelAdmin):
     list_filter = ("source", "scope", "status", "dry_run")
     readonly_fields = (
         "source", "scope", "status", "params", "dry_run", "counters", "error", "log", "task_id", "retry_of",
-        "created_at", "started_at", "finished_at",
+        "created_at", "started_at", "heartbeat_at", "finished_at",
     )  # fmt: skip
     actions = ("restart",)
 

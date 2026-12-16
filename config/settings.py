@@ -465,6 +465,12 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        # Сбор федераций (C12): прерван несколько раз подряд, продолжение не ставится — в чат журнала.
+        "federations.alerts": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "online_results.telemetry": {
             "handlers": ["online_results_telemetry_file"],
             "level": "INFO",
@@ -484,6 +490,7 @@ if BOT_TOKEN and TELEGRAM_LOG_CHAT_ID:
     LOGGING["loggers"]["auth.telegram"]["handlers"].append("telegram")
     LOGGING["loggers"]["bot.telegram"]["handlers"].append("telegram")
     LOGGING["loggers"]["results.alerts"]["handlers"].append("telegram")
+    LOGGING["loggers"]["federations.alerts"]["handlers"].append("telegram")
 
 
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
