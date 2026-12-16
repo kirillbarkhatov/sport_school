@@ -30,6 +30,7 @@ EXPECTED = {
     "GET members:family_service_update": (302, 403, 403, 403, 403, 403, 200),
     "GET members:family_update": (302, 403, 403, 403, 403, 403, 200),
     "GET members:members_create": (302, 403, 403, 403, 403, 403, 200),
+    "GET access:page": (302, 403, 403, 403, 403, 403, 200),  # BL-35: только суперпользователь (BL-45)
     "GET members:members_delete": (302, 403, 403, 403, 403, 403, 200),
     "GET members:members_detail": (302, 302, 404, 404, 404, 404, 200),
     "GET members:members_list": (302, 302, 200, 200, 200, 200, 200),

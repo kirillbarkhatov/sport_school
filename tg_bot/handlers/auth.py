@@ -6,6 +6,7 @@ from django.conf import settings
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from tg_bot.handlers.invitation import handle_invitation_start, invitation_token
 from tg_bot.handlers.onboarding import maybe_start_group_onboarding
 from tg_bot.handlers.organization import parse_org_payload, select_organization
 from tg_bot.services.notifications import (
@@ -126,6 +127,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     raw_arg = context.args[0] if context.args else None
     start_kind, token, comp_id = _parse_start_payload(raw_arg)
     tg_user = update.effective_user
+    # BL-36: /start inv_<токен> — приглашение представителя; до входа по токену (токен приглашения не вход)
+    if inv_token := invitation_token(raw_arg):
+        await handle_invitation_start(update, context, inv_token)
+        return
     # R3-1: /start org_<slug> или /start <slug> — выбор организации (вход по токену не затрагивается)
     if start_kind == START_KIND_DEFAULT and (slug := parse_org_payload(raw_arg)):
         if await select_organization(update, context, slug):

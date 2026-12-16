@@ -31,6 +31,7 @@ google-auth = "^2.62"
 httpx = "^0.28"
 lxml = "^6.1"
 drf-spectacular = "^0.30"
+segno = "^1.6"
 
 
 [tool.poetry.group.dev.dependencies]

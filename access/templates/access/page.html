@@ -1,0 +1,101 @@
+{% extends 'school/base.html' %}
+{% block title %}Доступ представителей{% endblock %}
+{% block content %}
+<div class="container py-3">
+  <h2 class="mb-3">Доступ представителей</h2>
+
+  {% if messages %}{% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}success{% endif %}">{{ m }}</div>{% endfor %}{% endif %}
+
+  {% if new_invite %}
+  <div class="alert alert-warning" data-testid="new-invite">
+    <div class="mb-2"><strong>Приглашение для {{ new_invite.person }}</strong>, действует до {{ new_invite.expires }}. Ссылка показывается один раз — скопируйте или покажите QR.</div>
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+      <img src="{{ new_invite.qr }}" alt="QR приглашения" width="180" height="180">
+      <div>
+        <code class="d-block mb-2" id="invite-link">{{ new_invite.link }}</code>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('invite-link').textContent)">Копировать</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <h5>Заявки из бота <span class="badge text-bg-secondary">{{ requests|length }}</span></h5>
+  <p class="small text-muted mb-2">Совпадение — только подсказка: доступ выдаётся кнопкой «Связать».</p>
+  <table class="table table-sm align-middle" data-testid="requests"><tbody>
+  {% for link in requests %}
+    <tr{% if link.postponed_until %} class="table-light text-muted"{% endif %}>
+      <td>
+        <div>{{ link.user.get_full_name|default:link.user.tg_first_name|default:"без имени" }}{% if link.user.tg_username %} <span class="text-muted">@{{ link.user.tg_username }}</span>{% endif %}</div>
+        <div class="small text-muted">заявке {{ link.age_days }} дн.{% if link.postponed_until %} · отложена{% endif %}</div>
+        {% if link.user_comment %}<div class="small">«{{ link.user_comment }}»</div>{% endif %}
+      </td>
+      <td>
+        <form method="post" action="{% url 'access:action' 'link' %}" class="d-flex gap-1">{% csrf_token %}
+          <input type="hidden" name="user_id" value="{{ link.user_id }}">
+          <select name="person_id" class="form-select form-select-sm" required>
+            <option value="">— кого связать —</option>
+            {% for p in link.hints %}<option value="{{ p.pk }}"{% if forloop.first and link.suggested_person_id == p.pk %} selected{% endif %}>{{ p.surname }} {{ p.name }}{% if forloop.first and link.suggested_person_id == p.pk %} (подсказка: {{ link.matched_reasons|join:", " }}){% endif %}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-success">Связать</button>
+        </form>
+      </td>
+      <td class="text-end text-nowrap">
+        <form method="post" action="{% url 'access:action' 'postpone' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ link.user_id }}"><button class="btn btn-sm btn-outline-secondary">Отложить</button></form>
+        <form method="post" action="{% url 'access:action' 'reject' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ link.user_id }}"><button class="btn btn-sm btn-outline-danger">Отклонить</button></form>
+      </td>
+    </tr>
+  {% empty %}<tr><td class="text-muted">Заявок нет</td></tr>{% endfor %}
+  </tbody></table>
+
+  <h5 class="mt-4">Семьи</h5>
+  <form method="get" class="row g-2 mb-2">
+    <div class="col-auto"><input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Фамилия или семья"></div>
+    <div class="col-auto"><select name="status" class="form-select form-select-sm">
+      <option value="">Все статусы</option>
+      {% for key, label in statuses.items %}<option value="{{ key }}"{% if key == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary">Показать</button></div>
+  </form>
+  <table class="table table-sm align-middle" data-testid="families">
+    <thead><tr><th>Семья</th><th>Спортсмены</th><th>Представитель</th><th>Доступ</th><th></th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% if not row.representatives %}
+      <tr><td>{{ row.family.family_name|default:"—" }}</td>
+        <td>{% for a in row.athletes %}{{ a.person.name }} {{ a.person.surname }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
+        <td colspan="3" class="text-muted">в семье не указан взрослый представитель</td></tr>
+      {% endif %}
+      {% for rep in row.representatives %}
+      <tr>
+        {% if forloop.first %}
+        <td rowspan="{{ row.representatives|length }}">{{ row.family.family_name|default:"—" }}</td>
+        <td rowspan="{{ row.representatives|length }}">{% for a in row.athletes %}{{ a.person.name }} {{ a.person.surname }}{% if a.person.date_of_birth %}, {{ a.person.date_of_birth|date:"Y" }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="text-muted">—</span>{% endfor %}</td>
+        {% endif %}
+        <td>{{ rep.member.person.name }} {{ rep.member.person.surname }} <span class="text-muted">({{ rep.member.get_relation_display|lower }})</span></td>
+        <td data-status="{{ rep.status }}">
+          {{ rep.status_label }}
+          {% if rep.status == 'invited' %}<span class="small text-muted">до {{ rep.invitation.expires_at|date:"d.m.Y" }}</span>{% endif %}
+          {% if rep.status == 'active' %}{% for u in rep.users %}{% if u.last_bot_interaction_at %}<span class="small text-muted">бот {{ u.last_bot_interaction_at|date:"d.m" }}</span>{% endif %}{% endfor %}{% endif %}
+        </td>
+        <td class="text-end text-nowrap">
+          {% if rep.status == 'active' %}
+            {% for u in rep.users %}
+            <form method="post" action="{% url 'access:action' 'revoke_access' %}" class="d-inline" onsubmit="return confirm('Закрыть доступ сразу?')">{% csrf_token %}<input type="hidden" name="user_id" value="{{ u.pk }}"><button class="btn btn-sm btn-outline-danger">Отозвать</button></form>
+            {% endfor %}
+          {% else %}
+            <form method="post" action="{% url 'access:action' 'invite' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="person_id" value="{{ rep.member.person_id }}"><input type="hidden" name="family_id" value="{{ row.family.pk }}"><button class="btn btn-sm btn-outline-primary">{% if rep.status == 'invited' %}Новая ссылка{% else %}Пригласить{% endif %}</button></form>
+            {% if rep.status == 'invited' %}
+            <form method="post" action="{% url 'access:action' 'revoke_invitation' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="invitation_id" value="{{ rep.invitation.pk }}"><button class="btn btn-sm btn-link">Отменить</button></form>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    {% empty %}<tr><td colspan="5" class="text-muted">Ничего не найдено</td></tr>{% endfor %}
+    </tbody>
+  </table>
+
+  <h5 class="mt-4">Журнал доступа</h5>
+  <ul class="list-unstyled small" data-testid="audit">{% for e in audit %}<li>{{ e.created_at|date:"d.m.Y H:i" }} — {{ e.action }}{% if e.actor %} ({{ e.actor }}){% endif %}</li>{% empty %}<li class="text-muted">Пусто</li>{% endfor %}</ul>
+</div>
+{% endblock %}
