@@ -10,7 +10,7 @@ from organizations.context import organization_context
 from organizations.models import AuditLog, Organization
 from school import club_import
 from school.models import Athlete, AthleteDocument, Document, DocumentAIAnalysis, DocumentType, Person
-from school.tasks import _needs_analysis
+from school.tasks import _needs_analysis, reconcile_athlete_certificate_validity
 
 pytestmark = pytest.mark.django_db
 
@@ -145,3 +145,14 @@ def test_existing_actual_document_is_not_replaced(club):
     _run(org, source)
     with organization_context(org):
         assert AthleteDocument.objects.get(athlete=anna, doc_type=DocumentType.MED_CERT, is_actual=True) == current
+
+
+def test_certificate_reconcile_keeps_import_choice(club):
+    """Сверка справок без срока выбирает самую новую по created_at — это должна быть версия, выбранная импортом."""
+    org, source, athletes, _ = club
+    _run(org, source)
+    anna = athletes[("Образцова", "Анна")]
+    with organization_context(org):
+        reconcile_athlete_certificate_validity()
+        actual = AthleteDocument.objects.get(athlete=anna, doc_type=DocumentType.MED_CERT, is_actual=True)
+    assert actual.document.original_name == "Образцова справка 2026.pdf"
