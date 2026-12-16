@@ -234,6 +234,8 @@ export interface components {
             out: number;
             /** @description Исход ещё не известен */
             waiting: number;
+            /** @description Прогресс по заездам: один элемент в однозаездной группе, иначе два */
+            runs: components["schemas"]["RunProgress"][];
         };
         GroupTable: {
             group: components["schemas"]["GroupSummary"];
@@ -274,6 +276,21 @@ export interface components {
          * @enum {string}
          */
         PhaseEnum: "not_started" | "run1" | "break_after_run1" | "run2" | "completed";
+        RunProgress: {
+            run: number;
+            /** @description Должны пройти заезд: в 1-м — все, во 2-м — без статуса в 1-м */
+            total: number;
+            /** @description Исход известен: finished + out */
+            processed: number;
+            /** @description Со временем заезда */
+            finished: number;
+            /** @description Со статусом (в заезде или итоговым) */
+            out: number;
+            /** @description Исхода ещё нет */
+            waiting: number;
+            /** @description Статусы по кодам, по алфавиту */
+            statuses: components["schemas"]["StatusCount"][];
+        };
         RunValue: {
             /** @description Время в миллисекундах; null — нет времени */
             ms: number | null;
@@ -353,6 +370,11 @@ export interface components {
          * @enum {string}
          */
         StateEnum: "waiting" | "finished" | "out";
+        StatusCount: {
+            /** @description Код статуса как в протоколе: DNS, DNF, DSQ… */
+            status: string;
+            count: number;
+        };
         /**
          * @description * `running` - running
          *     * `paused` - paused

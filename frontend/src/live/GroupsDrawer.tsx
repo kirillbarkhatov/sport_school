@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { GroupSummary } from "../api/client";
-import { isRunning, phaseLabel, progress } from "./phase";
+import { isRunning, phaseLabel, progressText } from "./phase";
 
 /** Экран 8 «Шторка групп»: все группы со статусом и прогрессом, по листам протокола. */
 export function GroupsDrawer({
@@ -47,7 +47,7 @@ export function GroupsDrawer({
                 .filter((g) => g.sheet_name === sheet)
                 .map((g) => {
                   const phase = phaseLabel(g);
-                  const p = progress(g);
+                  const p = progressText(g);
                   return (
                     <li key={g.id}>
                       <button
@@ -60,8 +60,8 @@ export function GroupsDrawer({
                           {g.name}
                         </span>
                         <span className={`phase phase-${phase.tone}`}>{phase.text}</span>
-                        <span className="mono muted sheet-prog">
-                          {p.done}/{p.total}
+                        <span className="mono muted sheet-prog" title={p.main}>
+                          {p.short}
                         </span>
                       </button>
                     </li>

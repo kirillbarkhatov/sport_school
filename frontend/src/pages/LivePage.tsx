@@ -4,7 +4,7 @@ import { useLive } from "../live/context";
 import { clock, formatGap, rankValue, runText } from "../live/format";
 import { GroupTabs } from "../live/GroupTabs";
 import { Header } from "../live/Header";
-import { defaultGroupId, progress } from "../live/phase";
+import { defaultGroupId, progressText } from "../live/phase";
 import { PlaceChange, Place } from "../live/Place";
 import { useGroupTable } from "../live/useGroup";
 import { FavStar, useFavorites } from "../live/favorites";
@@ -36,7 +36,7 @@ export function LivePage() {
   const rows = table.data?.rows ?? [];
   const lastRow = last ? rows.find((r) => r.start_number === last.start_number) : undefined;
   const top = rows.filter((r) => !r.waiting && rankValue(r).ms != null).slice(0, TOP);
-  const p = progress(group);
+  const p = progressText(group);
 
   return (
     <main className="page">
@@ -89,10 +89,15 @@ export function LivePage() {
       <section className="block" aria-label="Сейчас в группе">
         <header className="block-head">
           <h2>Сейчас в группе</h2>
-          <span className="muted">
-            финиш {p.done} из {p.total}
+          <span className="muted" data-testid="group-progress">
+            {p.main}
           </span>
         </header>
+        {p.details && (
+          <p className="muted block-outcomes" data-testid="group-outcomes">
+            {p.details}
+          </p>
+        )}
         {top.length ? (
           <ol className="top">
             {top.map((row) => (

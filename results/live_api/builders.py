@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -94,6 +95,23 @@ def group_summary(snap: Snapshot, group: Group) -> dict:
         "finishers": sum(e.is_finished() and e.effective_total().is_time for e in group.entries),
         "out": sum(e.is_finished() and not e.effective_total().is_time for e in group.entries),
         "waiting": sum(not e.is_finished() for e in group.entries),
+        "runs": [run_progress(group, n) for n in ((1,) if group.is_single_run else (1, 2))],
+    }
+
+
+def run_progress(group: Group, run_number: int) -> dict:
+    """Прогресс заезда (B16): обработано = финиш + статусы; считается так же, как стартовый порядок и таблица."""
+    queue = _queue(group, run_number)
+    states = Counter(e.run_state(run_number) for e in queue)
+    statuses = Counter(e.run_status(run_number) for e in queue if e.run_state(run_number) == "out")
+    return {
+        "run": run_number,
+        "total": len(queue),
+        "processed": states["finished"] + states["out"],
+        "finished": states["finished"],
+        "out": states["out"],
+        "waiting": states["waiting"],
+        "statuses": [{"status": code or "—", "count": n} for code, n in sorted(statuses.items())],
     }
 
 
@@ -110,17 +128,11 @@ def start_list(snap: Snapshot, group: Group, run_number: int) -> dict:
     rows = []
     for order, entry in enumerate(queue, start=1):
         value = entry.run(run_number)
-        if value.is_time:
-            state = "finished"
-        elif value.is_status or entry.effective_total().is_status:
-            state = "out"
-        else:
-            state = "waiting"
         rows.append(
             {
                 "order": order,
                 **_athlete(entry),
-                "state": state,
+                "state": entry.run_state(run_number),
                 "result": run_value(value),
                 "eta": etas.get(entry.key),
             }

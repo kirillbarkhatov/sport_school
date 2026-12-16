@@ -481,6 +481,12 @@ components:
         waiting:
           type: integer
           description: Исход ещё не известен
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunProgress'
+          description: 'Прогресс по заездам: один элемент в однозаездной группе, иначе
+            два'
       required:
       - current_run
       - finishers
@@ -488,6 +494,7 @@ components:
       - name
       - out
       - phase
+      - runs
       - sheet_name
       - single_run
       - total
@@ -599,6 +606,41 @@ components:
         * `break_after_run1` - break_after_run1
         * `run2` - run2
         * `completed` - completed
+    RunProgress:
+      type: object
+      properties:
+        run:
+          type: integer
+          maximum: 2
+          minimum: 1
+        total:
+          type: integer
+          description: 'Должны пройти заезд: в 1-м — все, во 2-м — без статуса в 1-м'
+        processed:
+          type: integer
+          description: 'Исход известен: finished + out'
+        finished:
+          type: integer
+          description: Со временем заезда
+        out:
+          type: integer
+          description: Со статусом (в заезде или итоговым)
+        waiting:
+          type: integer
+          description: Исхода ещё нет
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusCount'
+          description: Статусы по кодам, по алфавиту
+      required:
+      - finished
+      - out
+      - processed
+      - run
+      - statuses
+      - total
+      - waiting
     RunValue:
       type: object
       properties:
@@ -795,6 +837,17 @@ components:
         * `waiting` - waiting
         * `finished` - finished
         * `out` - out
+    StatusCount:
+      type: object
+      properties:
+        status:
+          type: string
+          description: 'Код статуса как в протоколе: DNS, DNF, DSQ…'
+        count:
+          type: integer
+      required:
+      - count
+      - status
     StatusEnum:
       enum:
       - running

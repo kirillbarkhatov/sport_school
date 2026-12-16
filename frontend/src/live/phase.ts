@@ -22,9 +22,46 @@ export function isRunning(group: GroupSummary): boolean {
   return group.phase === "run1" || group.phase === "run2";
 }
 
-/** Сколько исходов уже известно: «финиш X из Y». */
-export function progress(group: GroupSummary): { done: number; total: number } {
-  return { done: group.total - group.waiting, total: group.total };
+export type RunProgress = GroupSummary["runs"][number];
+
+/** Заезд для счётчика: до старта и в перерыве — 1-й, иначе идущий (B16). */
+export function progressRun(group: GroupSummary): RunProgress | undefined {
+  const run = group.phase === "not_started" || group.phase === "break_after_run1" ? 1 : group.current_run;
+  return group.runs.find((r) => r.run === run) ?? group.runs[0];
+}
+
+/** «финиш 10 · DNF 1 · DNS 1» — фактические финиши и статусы заезда. */
+function outcomes(run: RunProgress): string {
+  return [`финиш ${run.finished}`, ...run.statuses.map((s) => `${s.status} ${s.count}`)].join(" · ");
+}
+
+/**
+ * Счётчик группы (B16): «обработано» — время или статус, отдельно финиши и статусы.
+ * Считается из прогресса заезда, а не из итога: в первом заезде итога ещё нет ни у кого.
+ */
+export function progressText(group: GroupSummary): { main: string; details: string; short: string } {
+  const run = progressRun(group);
+  if (group.phase === "completed") {
+    return {
+      main: `Итог · финишировали ${group.finishers} из ${group.total}`,
+      details: group.out ? `не финишировали ${group.out}` : "",
+      short: `${group.finishers}/${group.total}`,
+    };
+  }
+  if (!run) return { main: "", details: "", short: "" };
+  const short = `${run.processed}/${run.total}`;
+  if (group.phase === "not_started") {
+    return { main: `ждёт старта · ${run.total} уч.`, details: "", short };
+  }
+  if (group.phase === "break_after_run1") {
+    return { main: "1 заезд завершён", details: outcomes(run), short };
+  }
+  const prefix = group.single_run ? "" : `${run.run} заезд · `;
+  return {
+    main: `${prefix}обработано ${run.processed} из ${run.total}`,
+    details: run.processed ? outcomes(run) : "",
+    short,
+  };
 }
 
 /** Группа по умолчанию: та, что идёт сейчас, иначе первая идущая, иначе первая. */

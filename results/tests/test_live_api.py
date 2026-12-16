@@ -59,6 +59,35 @@ def test_event_status_groups_live_and_version(client, event):
     assert not {"public_token", "source_ref", "athlete", "organization"} & set(str(data).split("'"))
 
 
+def test_group_run_progress_matches_start_list(client, event):
+    """B16: в 1-м заезде итога ещё нет ни у кого, но счётчик заезда видит уже пройденных; совпадает со стартовым."""
+    groups = {g["name"]: g for g in _get(client, "event", event).json()["groups"]}
+    boys = groups["Мальчики 2014-2015 г.р."]
+    assert boys["waiting"] == boys["total"] == 4  # итоговый счётчик: «0 из 4» — то, что видели на тесте
+    run1 = boys["runs"][0]
+    assert [r["run"] for r in boys["runs"]] == [1, 2]
+    assert (run1["total"], run1["processed"], run1["waiting"]) == (4, 3, 1)
+    for group in groups.values():
+        for run in group["runs"]:
+            assert run["processed"] == run["finished"] + run["out"]
+            assert run["processed"] + run["waiting"] == run["total"]
+            assert sum(s["count"] for s in run["statuses"]) == run["out"]
+    for run in (1, 2):
+        url = reverse("live_api:group-start-list", kwargs={"token": event.public_token, "group_id": boys["id"]})
+        rows = client.get(url, {"run": run}).json()["rows"]
+        states = [r["state"] for r in rows]
+        progress = boys["runs"][run - 1]
+        assert len(rows) == progress["total"]
+        assert (states.count("finished"), states.count("out"), states.count("waiting")) == (
+            progress["finished"],
+            progress["out"],
+            progress["waiting"],
+        )
+    girls = groups["Девочки 2014-2015 г.р."]
+    codes = {s["status"] for run in girls["runs"] for s in run["statuses"]}
+    assert codes and all(code.isupper() for code in codes)  # статусы отдельно от финишей, по кодам
+
+
 def test_correction_by_judge_shown_for_ten_minutes_without_operator(client, event):
     from datetime import timedelta
     from types import SimpleNamespace
