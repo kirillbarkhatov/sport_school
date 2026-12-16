@@ -3,6 +3,8 @@ import { Outlet, useParams } from "react-router";
 import { LiveApi } from "../api/client";
 import type { LiveContext } from "./context";
 import { usePoll } from "./usePoll";
+import { NowBar } from "./NowBar";
+import { useTelegramBackButton } from "./useTelegramBackButton";
 import { WebBar } from "./WebBar";
 
 /** Общая часть всех экранов трансляции: опрос события, ошибки 404/410, контекст для экранов. */
@@ -10,6 +12,7 @@ export function EventLayout() {
   const { token = "" } = useParams();
   const api = useMemo(() => new LiveApi(token), [token]);
   const poll = usePoll(token ? `event:${token}` : null, (signal) => api.event(signal));
+  useTelegramBackButton(token);
 
   if (poll.final) {
     const closed = "status" in (poll.error ?? {}) && (poll.error as { status: number }).status === 410;
@@ -44,6 +47,7 @@ export function EventLayout() {
     <>
       <WebBar token={token} />
       <Outlet context={context} />
+      <NowBar token={token} event={poll.data} />
     </>
   );
 }

@@ -64,6 +64,14 @@ export function progressText(group: GroupSummary): { main: string; details: stri
   };
 }
 
+/** Группа, которая едет сейчас (фокус трансляции); нет — если трансляция не идёт. */
+export function focusGroup(event: LiveEvent) {
+  if (event.finished || event.status === "finished") return null;
+  const focus = event.live.focus;
+  const group = focus ? event.groups.find((g) => g.id === focus.group_id) : undefined;
+  return group && focus ? { group, run: focus.run } : null;
+}
+
 /** Группа по умолчанию: та, что идёт сейчас, иначе первая идущая, иначе первая. */
 export function defaultGroupId(event: LiveEvent): number | null {
   const focus = event.live.focus?.group_id;
