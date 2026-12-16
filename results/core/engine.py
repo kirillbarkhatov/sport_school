@@ -267,12 +267,49 @@ def next_focus(protocol: Protocol, previous: Focus, candidates: list[FocusTarget
 # --- Прогноз времени старта ----------------------------------------------------------------------
 
 
+PASSED_OVER_AFTER = 2  # столько результатов позже в стартовом порядке — и ждущий считается пропущенным
+
+
+def passed_over(group_entries: list[Entry], *, run_number: int) -> list[Entry]:
+    """B18: в 1-м заезде — участники без результата, после которых по стартовому порядку уже есть результаты.
+
+    Скорее всего не стартовал, а оператор ещё не отметил DNS: в «ожидаемых стартах» такой участник висел бы
+    первым до конца группы. Нужно ≥ PASSED_OVER_AFTER результатов после него, чтобы один переставленный
+    в протоколе участник не выпадал. Во 2-м заезде порядок старта может отличаться от протокола
+    (обратный для лучших) — там не определяем.
+    """
+    if run_number != 1:
+        return []
+    result: list[Entry] = []
+    later = 0
+    for entry in reversed(group_entries):
+        value = entry.run(1)
+        if value.is_empty and not entry.effective_total().is_status:
+            if later >= PASSED_OVER_AFTER:
+                result.append(entry)
+        else:
+            later += 1
+    return list(reversed(result))
+
+
+def start_times(
+    finish_etas: dict[str, datetime], group_entries: list[Entry], *, run_number: int
+) -> dict[str, datetime]:
+    """Ориентировочное время старта: прогноз финиша минус типичное (медианное) время этого заезда."""
+    times = [e.run(run_number).ms for e in group_entries if e.run(run_number).is_time]
+    if not finish_etas or not times:
+        return {}
+    run = timedelta(milliseconds=median(times))
+    return {key: eta - run for key, eta in finish_etas.items()}
+
+
 def estimate_starts(
     group_entries: list[Entry],
     *,
     run_number: int,
     seen_at: dict[tuple[str, int], datetime],
     now: datetime,
+    exclude: frozenset[str] | set[str] = frozenset(),
 ) -> dict[str, datetime]:
     """Ориентировочное время финиша ожидающих участников листа в текущем заезде.
 
@@ -281,7 +318,7 @@ def estimate_starts(
     """
     queue = [e for e in group_entries if run_number == 1 or e.eligible_for_run2()]
     done = [e for e in queue if e.run(run_number).is_time]
-    waiting = [e for e in queue if e.run(run_number).is_empty]
+    waiting = [e for e in queue if e.run(run_number).is_empty and e.key not in exclude]
     if not done or not waiting:
         return {}
     times = [e.run(run_number).ms for e in done]

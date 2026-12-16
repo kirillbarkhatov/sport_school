@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import type { TableRow } from "../api/client";
 import { useLive } from "../live/context";
-import { clock, formatGap, rankValue, runText } from "../live/format";
+import { clock, formatGap, rankValue, runText, startEta } from "../live/format";
 import { GroupTabs } from "../live/GroupTabs";
 import { Header } from "../live/Header";
 import { defaultGroupId, progressText } from "../live/phase";
@@ -10,6 +10,8 @@ import { useGroupTable } from "../live/useGroup";
 import { FavStar, useFavorites } from "../live/favorites";
 
 const TOP = 5;
+/** Сколько ожидаемых стартов показывать на Live (B18); остальные — в стартовом порядке. */
+const UPCOMING = 3;
 
 /** Экран 6 «Live»: последний финишёр, текущие места в группе, кто на трассе. */
 export function LivePage() {
@@ -113,24 +115,29 @@ export function LivePage() {
         )}
       </section>
 
-      {isFocus && live.on_course.length > 0 && (
-        <section className="course" aria-label="На трассе">
-          <h2 className="course-title">На трассе</h2>
-          {live.on_course.map((u) => (
+      {isFocus && (live.upcoming.length > 0 || live.missing.length > 0) && (
+        <section className="course" aria-label="Ожидаемые старты">
+          <h2 className="course-title">Ожидаемые старты</h2>
+          {live.upcoming.slice(0, UPCOMING).map((u) => (
             <div key={u.start_number} className="course-row">
-              <span className="mono course-eta">{u.eta ? `≈ ${clock(u.eta)}` : ""}</span>
+              <span className="mono course-eta">{startEta(u.eta)}</span>
               <span>
+                {fav.isMarked(u) && "★ "}
                 <span className="mono">№{u.start_number}</span> {u.full_name}
                 <span className="muted"> · {u.club}</span>
               </span>
             </div>
           ))}
-          {live.next[0] && (
-            <Link className="course-next" to={`start/${group.id}`}>
-              Следом: №{live.next[0].start_number} {live.next[0].full_name}
-              {live.next.length > 1 ? ` · ещё ${live.next.length - 1}` : ""} ›
-            </Link>
+          {live.missing.length > 0 && (
+            <p className="course-missing" data-testid="missing">
+              Нет результата: {live.missing.map((m) => `№${m.start_number} ${m.full_name}`).join(", ")}
+            </p>
           )}
+          <p className="course-note muted">Время — расчёт по темпу финишей, сигнала старта нет.</p>
+          <Link className="course-next" to={`start/${group.id}`}>
+            Весь стартовый порядок
+            {live.upcoming.length > UPCOMING ? ` · ещё ${live.upcoming.length - UPCOMING}` : ""} ›
+          </Link>
         </section>
       )}
 

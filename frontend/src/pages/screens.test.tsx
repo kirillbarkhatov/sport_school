@@ -40,9 +40,17 @@ describe("экран 6 Live", () => {
       expect.stringContaining("+0.82"),
     ]); // ждущие и сошедшие — не в топе
 
-    const course = screen.getByRole("region", { name: "На трассе" });
-    expect(course).toHaveTextContent("№9 Бета Вера Тестовна");
-    expect(within(course).getByRole("link")).toHaveTextContent("Следом: №4 Гамма Галина Тестовна · ещё 1");
+    // B18: сигнала старта нет — «Ожидаемые старты» с расчётным временем
+    expect(screen.queryByRole("region", { name: "На трассе" })).toBeNull();
+    const course = screen.getByRole("region", { name: "Ожидаемые старты" });
+    const courseRows = course.querySelectorAll(".course-row");
+    expect([...courseRows].map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^сейчас№9 Бета Вера Тестовна/), // расчётный старт уже прошёл
+      expect.stringMatching(/^≈ \d\d:\d\d№4 Гамма Галина Тестовна/),
+      expect.stringMatching(/^№2 Дельта Дарья Тестовна/),
+    ]);
+    expect(within(course).getByTestId("missing")).toHaveTextContent("Нет результата: №5 Зета Зоя Тестовна");
+    expect(within(course).getByRole("link")).toHaveTextContent("Весь стартовый порядок · ещё 1");
     expect(screen.getByRole("link", { name: "Полная таблица" })).toHaveAttribute("href", "/tok/table/11");
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, formatGap, formatMs, rankValue, runText } from "./format";
+import { ago, formatGap, formatMs, rankValue, runText, startEta } from "./format";
 
 describe("format", () => {
   it.each([
@@ -37,5 +37,15 @@ describe("format", () => {
     expect(ago(1000, 4400)).toBe("3 с назад");
     expect(ago(0, 125000)).toBe("2 мин назад");
     expect(ago(null, 1)).toBe("");
+  });
+});
+
+describe("startEta (B18)", () => {
+  const now = Date.parse("2026-12-29T08:30:00Z");
+  it("в будущем — ≈ время, прошедшее или почти наступившее — «сейчас», нет — пусто", () => {
+    expect(startEta("2026-12-29T08:35:00Z", now)).toMatch(/^≈ \d\d:\d\d$/);
+    expect(startEta("2026-12-29T08:30:10Z", now)).toBe("сейчас");
+    expect(startEta("2026-12-29T08:20:00Z", now)).toBe("сейчас");
+    expect(startEta(null, now)).toBe("");
   });
 });

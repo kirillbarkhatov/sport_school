@@ -109,6 +109,13 @@ export const event: LiveEvent = {
       { start_number: 4, full_name: "Гамма Галина Тестовна", club: "СШ Запад", birth_year: 2012, eta: null },
       { start_number: 2, full_name: "Дельта Дарья Тестовна", club: "СШ Восток", birth_year: 2013, eta: null },
     ],
+    upcoming: [
+      { start_number: 9, full_name: "Бета Вера Тестовна", club: "СШ Юг", birth_year: 2013, eta: "2020-12-29T08:29:00Z" },
+      { start_number: 4, full_name: "Гамма Галина Тестовна", club: "СШ Запад", birth_year: 2012, eta: "2099-12-29T08:31:00Z" },
+      { start_number: 2, full_name: "Дельта Дарья Тестовна", club: "СШ Восток", birth_year: 2013, eta: null },
+      { start_number: 3, full_name: "Эпсилон Ева Тестовна", club: "СШ Юг", birth_year: 2013, eta: null },
+    ],
+    missing: [{ start_number: 5, full_name: "Зета Зоя Тестовна", club: "СШ Север", birth_year: 2012 }],
   },
 };
 

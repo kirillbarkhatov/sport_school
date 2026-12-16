@@ -20,6 +20,8 @@ from results.services import effective_protocol
 # Сколько участников показывать «на трассе» и «следующие» в фокусной группе
 ON_COURSE = 2
 NEXT_COUNT = 5
+# Сколько показывать в «Ожидаемых стартах» (B18)
+UPCOMING = 5
 # Сколько показывать плашку «Результат исправлен судьёй» после правки
 CORRECTION_TTL = timedelta(minutes=10)
 
@@ -245,6 +247,8 @@ def live_state(snap: Snapshot) -> dict:
         "correction": _correction(snap),
         "on_course": [],
         "next": [],
+        "upcoming": [],
+        "missing": [],
     }
     if group is None:
         return result
@@ -253,12 +257,20 @@ def live_state(snap: Snapshot) -> dict:
     if engine.group_phase(group) not in (engine.Phase.RUN1, engine.Phase.RUN2):
         return result
     group_seen = {k: v for k, v in seen.items() if any(k[0] == e.key for e in group.entries)}
-    etas = engine.estimate_starts(list(group.entries), run_number=run_number, seen_at=group_seen, now=snap.now)
+    entries = list(group.entries)
+    missing = engine.passed_over(entries, run_number=run_number)
+    skip = {e.key for e in missing}
+    etas = engine.estimate_starts(entries, run_number=run_number, seen_at=group_seen, now=snap.now, exclude=skip)
     waiting = [
-        e for e in _queue(group, run_number) if e.run(run_number).is_empty and not e.effective_total().is_status
+        e
+        for e in _queue(group, run_number)
+        if e.run(run_number).is_empty and not e.effective_total().is_status and e.key not in skip
     ]
     starts = [{**_athlete(e), "eta": etas.get(e.key)} for e in waiting[: ON_COURSE + NEXT_COUNT]]
     result["on_course"], result["next"] = starts[:ON_COURSE], starts[ON_COURSE:]
+    start_at = engine.start_times(etas, entries, run_number=run_number)
+    result["upcoming"] = [{**_athlete(e), "eta": start_at.get(e.key)} for e in waiting[:UPCOMING]]
+    result["missing"] = [_athlete(e) for e in missing]
     return result
 
 

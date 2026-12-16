@@ -309,6 +309,28 @@ def test_estimate_starts_uses_base_tempo_then_observed_intervals():
     assert first == pytest.approx(17.5)
 
 
+def test_passed_over_needs_two_later_results_and_only_run1():
+    """B18: без результата, а после него по порядку уже ≥2 результата (время или статус) — пропущен."""
+    entries = [_entry(1, "40.0"), _entry(2, ""), _entry(3, "41.0"), _entry(4, "DNF"), _entry(5, ""), _entry(6, "")]
+    assert [e.start_number for e in engine.passed_over(entries, run_number=1)] == [2]
+    # одного результата после него мало: участника могли переставить в протоколе
+    entries = [_entry(1, "40.0"), _entry(2, ""), _entry(3, "41.0"), _entry(4, "")]
+    assert engine.passed_over(entries, run_number=1) == []
+    # во 2-м заезде порядок может быть обратным — не определяем
+    entries = [_entry(1, "40.0", ""), _entry(2, "40.5", "50.0"), _entry(3, "41.0", "51.0")]
+    assert engine.passed_over(entries, run_number=2) == []
+
+
+def test_start_times_subtract_median_run_and_exclude_passed_over():
+    entries = [_entry(i, "40.0" if i in (1, 3, 4) else "") for i in range(1, 7)]
+    skip = {e.key for e in engine.passed_over(entries, run_number=1)}
+    assert skip == {entries[1].key}
+    finish = engine.estimate_starts(entries, run_number=1, seen_at={}, now=NOW, exclude=skip)
+    assert list(finish) == [entries[4].key, entries[5].key]  # пропущенный №2 не сдвигает прогноз
+    starts = engine.start_times(finish, entries, run_number=1)
+    assert starts[entries[4].key] == finish[entries[4].key] - timedelta(seconds=40)
+
+
 def test_club_stats_counts_podiums():
     group = _group(_entry(1, "30", "30"), _entry(2, "31", "31"), _entry(3, "DNS"))
     group = group.with_entries(tuple(e.with_runs(club="A" if e.start_number < 3 else "B") for e in group.entries))

@@ -147,6 +147,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Athlete: {
+            start_number: number;
+            /** @description ФИО полностью, как в протоколе (BL-13) */
+            full_name: string;
+            club: string;
+            birth_year: number | null;
+        };
         Correction: {
             start_number: number;
             /** @description ФИО полностью, как в протоколе (BL-13) */
@@ -205,6 +212,18 @@ export interface components {
             /** @description Число участников */
             participants: number;
         };
+        ExpectedStart: {
+            start_number: number;
+            /** @description ФИО полностью, как в протоколе (BL-13) */
+            full_name: string;
+            club: string;
+            birth_year: number | null;
+            /**
+             * Format: date-time
+             * @description Ориентировочное время старта (расчёт: прогноз финиша минус типичное время заезда); в прошлом — вероятно, уже на трассе
+             */
+            eta: string | null;
+        };
         FinalProtocol: {
             title: string;
             date: string;
@@ -262,10 +281,14 @@ export interface components {
             last_finisher: components["schemas"]["LastFinisher"] | null;
             /** @description Последняя правка результата судьёй за 10 минут (кто правил — не отдаётся) */
             correction: components["schemas"]["Correction"] | null;
-            /** @description Первые в очереди фокусного заезда */
+            /** @description Устарело (B18), оставлено для открытых старых версий: первые в очереди, eta — финиш */
             on_course: components["schemas"]["Upcoming"][];
-            /** @description Следующие за ними */
+            /** @description Устарело (B18): следующие за on_course */
             next: components["schemas"]["Upcoming"][];
+            /** @description Ожидаемые старты фокусного заезда по стартовому порядку: сигнала старта нет, это расчёт */
+            upcoming: components["schemas"]["ExpectedStart"][];
+            /** @description Без результата, хотя следующие по порядку уже финишировали (вероятно, DNS без отметки); только 1-й заезд */
+            missing: components["schemas"]["Athlete"][];
         };
         /**
          * @description * `not_started` - not_started
