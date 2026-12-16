@@ -54,6 +54,8 @@ ORG_OWNED = {
     "users.UserAthleteLink",
     "assistant.AssistantUnmatchedParticipant",
     "access.RepresentativeInvitation",  # BL-36: приглашение представителя на конкретного человека
+    "consents.ConsentText",  # BL-48: версии текста согласия организации
+    "consents.Consent",  # BL-48: журнал согласий
 }
 
 # Справочники — будущие организации (этап 7): получат необязательную ссылку на организацию (R1-3)
@@ -102,6 +104,7 @@ LEGACY = {
 PROJECT_APPS = {
     "organizations",
     "access",
+    "consents",
     "school",
     "members",
     "classes",
