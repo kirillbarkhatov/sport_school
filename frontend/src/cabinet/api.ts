@@ -15,6 +15,9 @@ export type AthleteCard = components["schemas"]["AthleteCard"];
 export type AthleteDetail = components["schemas"]["AthleteDetail"];
 export type Training = components["schemas"]["Training"];
 export type DocumentChip = components["schemas"]["DocumentChip"];
+export type AthleteDocuments = components["schemas"]["AthleteDocuments"];
+export type Submission = components["schemas"]["Submission"];
+export type FileLink = components["schemas"]["FileLink"];
 
 export const CABINET_API = "/api/cabinet/v1";
 
@@ -65,11 +68,19 @@ export class CabinetApi {
   giveConsent = (body: ConsentRequest) =>
     this.request<Me>("POST", "/consent/", { body, withInitData: true });
   revokeConsent = () => this.request<Me>("POST", "/consent/revoke/");
+  documents = (id: number) => this.request<AthleteDocuments>("GET", `/athletes/${id}/documents/`);
+  uploadDocument = (id: number, docType: string, file: File) => {
+    const form = new FormData();
+    form.append("doc_type", docType);
+    form.append("file", file);
+    return this.request<Submission>("POST", `/athletes/${id}/documents/`, { form });
+  };
+  fileLink = (submissionId: number) => this.request<FileLink>("POST", `/submissions/${submissionId}/link/`);
 
   private async request<T>(
     method: string,
     path: string,
-    options: { body?: unknown; withInitData?: boolean; auth?: boolean; retried?: boolean } = {},
+    options: { body?: unknown; form?: FormData; withInitData?: boolean; auth?: boolean; retried?: boolean } = {},
   ): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (options.auth !== false && this.token) headers.Authorization = `Cabinet ${this.token}`;
@@ -78,7 +89,8 @@ export class CabinetApi {
     const response = await this.fetchImpl(`${CABINET_API}${path}`, {
       method,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      // FormData: Content-Type с границей ставит сам браузер
+      body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       cache: "no-store",
       credentials: "omit",
     });

@@ -30,6 +30,7 @@ export type TelegramWebApp = {
   themeParams: ThemeParams;
   initDataUnsafe?: { start_param?: string };
   BackButton?: BackButton;
+  openLink?(url: string): void;
   ready(): void;
   expand(): void;
   onEvent(event: "themeChanged", handler: () => void): void;

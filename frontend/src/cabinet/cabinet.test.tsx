@@ -141,3 +141,77 @@ describe("Кабинет", () => {
     expect(screen.getByTestId("no-telegram")).toBeInTheDocument();
   });
 });
+
+describe("Кабинет: документы (BL-38)", () => {
+  const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", level: "", club: "", representatives: [] };
+  const docs = (health: boolean, submissions: unknown[] = []) => ({
+    documents: card.documents,
+    submissions,
+    upload_types: [
+      { type: "medical_certificate", label: "Медицинская справка", health: true },
+      { type: "insurance", label: "Страховка", health: false },
+    ],
+    health_allowed: health,
+  });
+  const base = (extra: Record<string, Route>) =>
+    fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /athletes/7/": () => ({ status: 200, body: detail }),
+      "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
+      ...extra,
+    });
+
+  it("загрузка: FormData с типом и файлом, без Content-Type, с токеном", async () => {
+    let uploaded = false;
+    const { impl, calls } = base({
+      "GET /athletes/7/documents/": () => ({
+        status: 200,
+        body: docs(true, uploaded ? [{ id: 5, type: "insurance", label: "Страховка", status: "pending", reject_reason: "", created_at: "2026-12-16T10:00:00Z", reviewed_at: null, valid_until: null, can_view: true }] : []),
+      }),
+      "POST /athletes/7/documents/": () => {
+        uploaded = true;
+        return { status: 201, body: {} };
+      },
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Тип документа"), "insurance");
+    await userEvent.upload(screen.getByLabelText("Файл документа"), new File(["%PDF"], "scan.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+    expect(await screen.findByText(/отправлен на проверку/)).toBeInTheDocument();
+    expect(await screen.findByTestId("submission-5")).toHaveTextContent("на проверке");
+    const post = calls.find((c) => c.init?.method === "POST" && c.url.endsWith("/athletes/7/documents/"))!;
+    const headers = post.init!.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Cabinet t");
+    expect(headers["Content-Type"]).toBeUndefined();
+    const form = post.init!.body as FormData;
+    expect(form.get("doc_type")).toBe("insurance");
+    expect((form.get("file") as File).name).toBe("scan.pdf");
+  });
+
+  it("справка без согласия на здоровье — подсказка и кнопка недоступна", async () => {
+    const { impl } = base({ "GET /athletes/7/documents/": () => ({ status: 200, body: docs(false) }) });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Тип документа"), "medical_certificate");
+    await userEvent.upload(screen.getByLabelText("Файл документа"), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    expect(screen.getByText(/согласие на сведения о здоровье/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeDisabled();
+  });
+
+  it("отклонённая загрузка показывает причину, «Открыть» берёт ссылку на файл", async () => {
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    const rejected = { id: 9, type: "insurance", label: "Страховка", status: "rejected", reject_reason: "Не читается", created_at: "2026-12-16T10:00:00Z", reviewed_at: "2026-12-16T11:00:00Z", valid_until: null, can_view: true };
+    const { impl } = base({
+      "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true, [rejected]) }),
+      "POST /submissions/9/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/abc/", expires_in: 300 } }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
+    expect(await screen.findByTestId("submission-9")).toHaveTextContent("не принят: Не читается");
+    await userEvent.click(screen.getByRole("button", { name: "Открыть" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/\/api\/cabinet\/v1\/files\/abc\/$/), "_blank", "noopener,noreferrer"));
+    opened.mockRestore();
+  });
+});

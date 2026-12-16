@@ -1,6 +1,6 @@
 /**
  * Mini App «Кабинет» (BL-37): К1 вход и состояния, К7 согласие, К2 мои спортсмены, К3 спортсмен, К6 профиль.
- * Только чтение. Данные — из API Кабинета, на устройстве ничего не сохраняется.
+ * Документы (BL-38): статусы, загрузка на проверку, свои файлы. Данные — из API Кабинета, на устройстве ничего не сохраняется.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
@@ -10,6 +10,7 @@ import {
   CabinetApiError,
   type AthleteCard,
   type AthleteDetail,
+  type AthleteDocuments,
   type DocumentChip,
   type Me,
   type Training,
@@ -257,12 +258,7 @@ export function AthleteScreen() {
           <Row label="Представители" value={a.representatives.join(", ")} />
         </section>
       )}
-      {tab === "documents" && (
-        <section>
-          <Chips documents={a.documents} />
-          <p className="muted">Загрузка документов появится позже.</p>
-        </section>
-      )}
+      {tab === "documents" && <DocumentsTab athleteId={athleteId} />}
       {tab === "trainings" && (
         <section>
           {!trainings.data && <p className="muted">Загружаем…</p>}
@@ -278,6 +274,104 @@ export function AthleteScreen() {
         </section>
       )}
     </main>
+  );
+}
+
+const SUBMISSION_STATUS: Record<string, string> = {
+  pending: "на проверке",
+  accepted: "принят",
+  rejected: "не принят",
+};
+
+export function DocumentsTab({ athleteId }: { athleteId: number }) {
+  const { api } = useCabinet();
+  const [version, setVersion] = useState(0);
+  const docs = useLoad<AthleteDocuments>(() => api.documents(athleteId), `documents:${athleteId}:${version}`);
+  const [docType, setDocType] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (docs.error) return <p className="cab-warn">{docs.error.message}</p>;
+  const d = docs.data;
+  if (!d) return <p className="muted">Загружаем…</p>;
+  const chosen = d.upload_types.find((t) => t.type === docType);
+  const blocked = chosen?.health && !d.health_allowed;
+
+  const upload = () => {
+    if (!file || !docType) return;
+    setBusy(true);
+    setMessage(null);
+    api
+      .uploadDocument(athleteId, docType, file)
+      .then(() => {
+        setMessage("Документ отправлен на проверку. Решение придёт сообщением в бот.");
+        setFile(null);
+        setDocType("");
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось отправить"))
+      .finally(() => setBusy(false));
+  };
+
+  const open = (submissionId: number) => {
+    api
+      .fileLink(submissionId)
+      .then((link) => {
+        const url = new URL(link.url, window.location.origin).toString();
+        const tg = getTelegram();
+        if (tg?.openLink) tg.openLink(url);
+        else window.open(url, "_blank", "noopener,noreferrer");
+      })
+      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
+  };
+
+  return (
+    <section data-testid="documents">
+      <Chips documents={d.documents} />
+      <h2 className="cab-subtitle">Загрузить документ</h2>
+      <label className="cab-field">
+        Тип
+        <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label="Тип документа">
+          <option value="">— выберите —</option>
+          {d.upload_types.map((t) => (
+            <option key={t.type} value={t.type}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {blocked && (
+        <p className="cab-warn">Справку можно загрузить, если в профиле дано согласие на сведения о здоровье.</p>
+      )}
+      <label className="cab-field">
+        Файл (PDF или фото, до 20 МБ)
+        <input
+          type="file"
+          accept="application/pdf,image/*"
+          aria-label="Файл документа"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+      </label>
+      <button className="cab-button" disabled={!file || !docType || blocked || busy} onClick={upload}>
+        {busy ? "Отправляем…" : "Отправить на проверку"}
+      </button>
+      {message && <p className="cab-note" role="status">{message}</p>}
+      {d.submissions.length > 0 && <h2 className="cab-subtitle">Ваши загрузки</h2>}
+      {d.submissions.map((s) => (
+        <div key={s.id} className="cab-row" data-testid={`submission-${s.id}`}>
+          <span>
+            {s.label} · {SUBMISSION_STATUS[s.status]}
+            {s.status === "accepted" && s.valid_until ? ` до ${formatDate(s.valid_until)}` : ""}
+            {s.status === "rejected" && s.reject_reason ? `: ${s.reject_reason}` : ""}
+          </span>
+          {s.can_view && (
+            <button className="cab-link" onClick={() => open(s.id)}>
+              Открыть
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
 
