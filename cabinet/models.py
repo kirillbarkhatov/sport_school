@@ -43,3 +43,21 @@ class DocumentSubmission(OrgOwned):
 
     def __str__(self):
         return f"{self.get_doc_type_display()} — {self.get_status_display()}"
+
+
+class DocumentReminder(OrgOwned):
+    """Отправленное напоминание о сроке документа (BL-38): одно на документ, получателя и порог — без повторов."""
+
+    athlete_document = models.ForeignKey(AthleteDocument, on_delete=models.CASCADE, related_name="reminders")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    days_before = models.SmallIntegerField(verbose_name="За сколько дней до срока")
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Напоминание о сроке документа"
+        verbose_name_plural = "Напоминания о сроках документов"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["athlete_document", "user", "days_before"], name="uniq_document_reminder_per_threshold"
+            )
+        ]
