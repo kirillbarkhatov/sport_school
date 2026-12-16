@@ -31,7 +31,8 @@ describe("экран 6 Live", () => {
     expect(within(card).getByText("▲", { exact: false })).toHaveTextContent("▲1");
 
     const now = screen.getByRole("region", { name: "Сейчас в группе" });
-    expect(now).toHaveTextContent("финиш 4 из 6");
+    expect(within(now).getByTestId("group-progress")).toHaveTextContent("2 заезд · обработано 3 из 5");
+    expect(within(now).getByTestId("group-outcomes")).toHaveTextContent("финиш 3");
     const rows = within(now).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("Альфа Анна Тестовна"),
@@ -54,7 +55,7 @@ describe("экран 6 Live", () => {
     expect(sheet).toHaveTextContent("Слалом-гигант"); // второй лист протокола
     const items = within(sheet).getAllByRole("button").filter((b) => b.className.includes("sheet-row"));
     expect(items.map((b) => b.textContent)).toEqual([
-      "Девушки 2012–20132 ЗАЕЗД4/6",
+      "Девушки 2012–20132 ЗАЕЗД3/5",
       "Юноши 2012–2013ИТОГ4/4",
       "Девушки 2014ЖДЁТ0/5",
       "МастерсИДЁТ1/3",

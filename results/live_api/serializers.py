@@ -23,6 +23,21 @@ class AthleteSerializer(serializers.Serializer):
     birth_year = serializers.IntegerField(allow_null=True)
 
 
+class StatusCountSerializer(serializers.Serializer):
+    status = serializers.CharField(help_text="Код статуса как в протоколе: DNS, DNF, DSQ…")
+    count = serializers.IntegerField()
+
+
+class RunProgressSerializer(serializers.Serializer):
+    run = serializers.IntegerField(min_value=1, max_value=2)
+    total = serializers.IntegerField(help_text="Должны пройти заезд: в 1-м — все, во 2-м — без статуса в 1-м")
+    processed = serializers.IntegerField(help_text="Исход известен: finished + out")
+    finished = serializers.IntegerField(help_text="Со временем заезда")
+    out = serializers.IntegerField(help_text="Со статусом (в заезде или итоговым)")
+    waiting = serializers.IntegerField(help_text="Исхода ещё нет")
+    statuses = StatusCountSerializer(many=True, help_text="Статусы по кодам, по алфавиту")
+
+
 class GroupSummarySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     sheet_name = serializers.CharField(allow_blank=True, help_text="Лист протокола (дисциплина / день)")
@@ -34,6 +49,9 @@ class GroupSummarySerializer(serializers.Serializer):
     finishers = serializers.IntegerField(help_text="С итоговым временем")
     out = serializers.IntegerField(help_text="Итог — статус (DNS/DNF/DSQ…)")
     waiting = serializers.IntegerField(help_text="Исход ещё не известен")
+    runs = RunProgressSerializer(
+        many=True, help_text="Прогресс по заездам: один элемент в однозаездной группе, иначе два"
+    )
 
 
 class FocusSerializer(serializers.Serializer):

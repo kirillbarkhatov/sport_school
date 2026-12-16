@@ -88,6 +88,23 @@ class Entry:
             return not self.run1.is_empty or self.total.is_time
         return self.has_run2()
 
+    def run_state(self, number: int) -> str:
+        """Исход заезда: finished — время, out — статус (в заезде или итоговый), waiting — исхода ещё нет."""
+        value = self.run(number)
+        if value.is_time:
+            return "finished"
+        if value.is_status or self.effective_total().is_status:
+            return "out"
+        return "waiting"
+
+    def run_status(self, number: int) -> str:
+        """Код статуса, из-за которого заезд не пройден (DNS, DNF…); пусто, если статуса нет."""
+        value = self.run(number)
+        if value.is_status:
+            return value.status
+        total = self.effective_total()
+        return total.status if total.is_status else ""
+
     def last_run_value(self) -> RunValue:
         return self.run2 if not self.run2.is_empty else self.run1
 

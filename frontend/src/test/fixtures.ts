@@ -27,6 +27,10 @@ const g11: GroupSummary = {
   finishers: 3,
   out: 1,
   waiting: 2,
+  runs: [
+    { run: 1, total: 6, processed: 6, finished: 5, out: 1, waiting: 0, statuses: [{ status: "DNF", count: 1 }] },
+    { run: 2, total: 5, processed: 3, finished: 3, out: 0, waiting: 2, statuses: [] },
+  ],
 };
 const g12: GroupSummary = {
   id: 12,
@@ -39,6 +43,10 @@ const g12: GroupSummary = {
   finishers: 4,
   out: 0,
   waiting: 0,
+  runs: [
+    { run: 1, total: 4, processed: 4, finished: 4, out: 0, waiting: 0, statuses: [] },
+    { run: 2, total: 4, processed: 4, finished: 4, out: 0, waiting: 0, statuses: [] },
+  ],
 };
 const g13: GroupSummary = {
   id: 13,
@@ -51,6 +59,10 @@ const g13: GroupSummary = {
   finishers: 0,
   out: 0,
   waiting: 5,
+  runs: [
+    { run: 1, total: 5, processed: 0, finished: 0, out: 0, waiting: 5, statuses: [] },
+    { run: 2, total: 5, processed: 0, finished: 0, out: 0, waiting: 5, statuses: [] },
+  ],
 };
 const g14: GroupSummary = {
   id: 14,
@@ -63,6 +75,7 @@ const g14: GroupSummary = {
   finishers: 1,
   out: 0,
   waiting: 2,
+  runs: [{ run: 1, total: 3, processed: 1, finished: 1, out: 0, waiting: 2, statuses: [] }],
 };
 export const groups: GroupSummary[] = [g11, g12, g13, g14];
 
