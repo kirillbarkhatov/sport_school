@@ -374,6 +374,9 @@ def _needs_analysis(document: Document, *, force: bool = False) -> bool:
     if analysis is None:
         return True
 
+    if analysis.status == DocumentAIAnalysis.Status.SKIPPED:
+        return False  # BL-20: документ помечен «без AI» — только ручная отправка с force
+
     if not analysis.is_analyzed_successfully:
         return True
 

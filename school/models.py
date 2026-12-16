@@ -898,6 +898,7 @@ class DocumentAIAnalysis(OrgOwned):
         ERROR = "error", "Ошибка"
         FAILED_VALIDATION = "failed_validation", "Ошибка валидации"
         FAILED_OPENAI = "failed_openai", "Ошибка AI"
+        SKIPPED = "skipped", "Не отправлялся"  # BL-41/BL-20: импорт без AI; отправить можно только вручную (force)
         FAILED_DOWNLOAD = "failed_download", "Ошибка загрузки документа"
 
     class DocType(models.TextChoices):
