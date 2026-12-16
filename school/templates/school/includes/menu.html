@@ -59,6 +59,10 @@
                         <i class="bi bi-table"></i>
                         AI-анализ документов
                     </a>
+                    <a class="nav-link d-flex align-items-center gap-2 {% if path|starts_with:'/documents/season' %}active{% endif %}" href="{% url 'school:season_registry' %}">
+                        <i class="bi bi-card-checklist"></i>
+                        Документы сезона
+                    </a>
 
                     {% if user.is_staff or user.is_superuser %}
                     <span class="nav-section-title mt-3">Разделы находящиеся в разработке</span>

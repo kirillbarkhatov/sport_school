@@ -1,0 +1,99 @@
+{% extends 'school/base.html' %}
+
+{% block title %}Документы сезона{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center pt-3 pb-2 mb-3 border-bottom flex-wrap gap-2">
+    <h2 class="mb-0">Документы сезона</h2>
+    <a href="{% url 'school:season_registry_export' %}?{{ request.GET.urlencode }}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-file-earmark-excel"></i> Выгрузить XLSX
+    </a>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1" for="registry-group">Группа</label>
+                <select name="group" id="registry-group" class="form-select form-select-sm">
+                    <option value="">Все спортсмены</option>
+                    {% for group in groups %}
+                    <option value="{{ group.pk }}" {% if criteria.group == group.pk %}selected{% endif %}>{{ group.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small text-muted mb-1" for="registry-doc">Документ</label>
+                <select name="doc" id="registry-doc" class="form-select form-select-sm">
+                    <option value="">Любой</option>
+                    {% for value, label in doc_types %}
+                    <option value="{{ value }}" {% if criteria.doc_type == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1" for="registry-status">Состояние</label>
+                <select name="status" id="registry-status" class="form-select form-select-sm">
+                    {% for value, label in filters %}
+                    <option value="{{ value }}" {% if criteria.status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small text-muted mb-1" for="registry-q">Фамилия</label>
+                <input type="search" name="q" id="registry-q" value="{{ criteria.q }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm">Показать</button>
+                <a href="{% url 'school:season_registry' %}" class="btn btn-outline-secondary btn-sm">Сбросить</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-3 mb-3 small" data-testid="registry-summary">
+    <span class="text-muted">Спортсменов: {{ rows|length }}</span>
+    {% for item in summary %}
+    <span>
+        <strong>{{ item.label }}:</strong>
+        <span class="text-success">{{ item.counts.ok }} в порядке</span>{% if item.counts.expiring %},
+        <span class="text-warning">{{ item.counts.expiring }} истекает</span>{% endif %}{% if item.counts.expired %},
+        <span class="text-danger">{{ item.counts.expired }} истёк</span>{% endif %}{% if item.counts.missing %},
+        <span class="text-secondary">{{ item.counts.missing }} нет</span>{% endif %}{% if item.counts.no_date %},
+        <span class="text-info">{{ item.counts.no_date }} без срока</span>{% endif %}
+    </span>
+    {% endfor %}
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Спортсмен</th>
+                <th>Дата рождения</th>
+                <th>Группы</th>
+                {% for value, label in doc_types %}<th>{{ label }}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td><a href="{% url 'school:edit_athlete' row.athlete.pk %}">{{ row.surname }} {{ row.name }}</a></td>
+                <td>{{ row.date_of_birth|date:"d.m.Y"|default:"—" }}</td>
+                <td class="small">{{ row.groups|join:", "|default:"—" }}</td>
+                {% for chip in row.documents %}
+                <td>
+                    <span class="badge text-bg-{{ chip.css }}" title="{{ chip.status_label }}">
+                        {% if chip.valid_until %}до {{ chip.valid_until|date:"d.m.Y" }}{% else %}{{ chip.status_label }}{% endif %}
+                    </span>
+                </td>
+                {% endfor %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-muted">Нет спортсменов по этим условиям.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<p class="small text-muted">«Истекает» — срок кончается в ближайшие {{ expiring_days }} дней. Свидетельство о рождении и полис ОМС бессрочные: важно наличие.</p>
+{% endblock %}

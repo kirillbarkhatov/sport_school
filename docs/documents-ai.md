@@ -5,6 +5,7 @@
 - Поле `Document.updated_at` для отслеживания изменения документа.
 - Массовая загрузка документов: `/documents/bulk-upload/` (только загрузка файлов, без привязки и метаданных).
 - Табличный просмотр анализа с фильтрами: `/documents/analysis/`.
+- Реестр документов сезона (BL-40): `/documents/season/` — справка, страховка, свидетельство, полис ОМС по каждому спортсмену, фильтры и выгрузка XLSX; правило статуса — `school/document_status.py`.
 - Подписанный временный доступ к документу для AI: `/documents/signed/<document_id>/?token=...`.
 - Celery pipeline:
   - `school.tasks.enqueue_documents_for_ai_analysis` (оркестратор),

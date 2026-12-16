@@ -296,6 +296,7 @@ def test_d04_exports_closed_to_guest_and_parent(roles_mode, name):
         ("groups:group_create", None),
         ("school:documents_bulk_upload", None),
         ("school:documents_analysis_list", None),
+        ("school:season_registry", None),
     ],
 )
 def test_d05_staff_forms_closed_to_parent(roles_mode, name, kwargs):

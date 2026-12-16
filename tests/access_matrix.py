@@ -62,6 +62,8 @@ EXPECTED = {
     "GET school:documents_analysis_list": (302, 302, 403, 200, 200, 200, 200),
     "GET school:documents_bulk_upload": (302, 302, 403, 200, 200, 200, 200),
     "GET school:edit_athlete": (302, 302, 302, 302, 302, 302, 200),
+    "GET school:season_registry": (302, 302, 403, 200, 200, 200, 200),
+    "GET school:season_registry_export": (302, 302, 403, 200, 200, 200, 200),
     "GET school:index": (302, 302, 200, 200, 200, 200, 200),
     "GET school:user_main_info": (302, 302, 302, 302, 302, 302, 302),
     "GET users:awaiting_approval": (302, 200, 302, 302, 302, 302, 302),

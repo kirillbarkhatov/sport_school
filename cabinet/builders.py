@@ -12,13 +12,12 @@ from django.utils import timezone
 
 from access.services import REPRESENTATIVE_RELATIONS
 from organizations.models import Membership
-from school.models import AthleteDocument, Class, ClassEnrollment, DocumentType, FamilyMember
+from school import document_status
+from school.models import Class, ClassEnrollment, FamilyMember
 
-EXPIRING_DAYS = 30
 TRAINING_DAYS = 14
-# Документы в карточке спортсмена (ОМС добавится типом в BL-40)
-CARD_DOCUMENTS = (DocumentType.MED_CERT, DocumentType.INSURANCE, DocumentType.BIRTH_CERTIFICATE)
-DATED = {DocumentType.MED_CERT, DocumentType.INSURANCE}
+# Документы в карточке спортсмена — документы сезона (school.document_status), с BL-40 и ОМС
+CARD_DOCUMENTS = document_status.SEASON_DOCUMENTS
 
 
 def _age(born: dt.date | None, today: dt.date) -> int | None:
@@ -36,31 +35,8 @@ def short_name(person) -> str:
 
 
 def document_chips(athlete, today: dt.date) -> list[dict]:
-    actual: dict[str, AthleteDocument] = {}
-    for doc in AthleteDocument.objects.filter(athlete=athlete, is_actual=True, doc_type__in=CARD_DOCUMENTS).order_by(
-        "-valid_until", "-created_at"
-    ):
-        actual.setdefault(doc.doc_type, doc)
-    chips = []
-    for doc_type in CARD_DOCUMENTS:
-        doc = actual.get(doc_type)
-        valid_until = doc.valid_until if doc else None
-        if doc is None:
-            status = "missing"
-        elif doc_type not in DATED:
-            status = "ok"
-        elif valid_until is None:
-            status = "no_date"
-        elif valid_until < today:
-            status = "expired"
-        elif valid_until <= today + dt.timedelta(days=EXPIRING_DAYS):
-            status = "expiring"
-        else:
-            status = "ok"
-        chips.append(
-            {"type": doc_type, "label": DocumentType(doc_type).label, "status": status, "valid_until": valid_until}
-        )
-    return chips
+    documents = document_status.actual_documents([athlete.pk], CARD_DOCUMENTS)
+    return document_status.chips(athlete.pk, documents, today, CARD_DOCUMENTS)
 
 
 def _groups(athlete):
