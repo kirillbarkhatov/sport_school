@@ -53,6 +53,7 @@ ORG_OWNED = {
     "users.UserPersonLink",
     "users.UserAthleteLink",
     "assistant.AssistantUnmatchedParticipant",
+    "access.RepresentativeInvitation",  # BL-36: приглашение представителя на конкретного человека
 }
 
 # Справочники — будущие организации (этап 7): получат необязательную ссылку на организацию (R1-3)
@@ -100,6 +101,7 @@ LEGACY = {
 
 PROJECT_APPS = {
     "organizations",
+    "access",
     "school",
     "members",
     "classes",

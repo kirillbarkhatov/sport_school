@@ -46,6 +46,7 @@ from tg_bot.handlers.general import (  # noqa: E402
     person,
     unknown,
 )
+from tg_bot.handlers.invitation import invitation_callback  # noqa: E402
 from tg_bot.handlers.manager import handle_manager_callback, manager_panel  # noqa: E402
 from tg_bot.handlers.onboarding import handle_onboarding_callback  # noqa: E402
 from tg_bot.handlers.organization import (  # noqa: E402
@@ -120,6 +121,7 @@ def build_application():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("org", org_command))
     application.add_handler(CallbackQueryHandler(org_callback, pattern=r"^org:"))
+    application.add_handler(CallbackQueryHandler(invitation_callback, pattern=r"^inv:"))
     application.add_handler(CommandHandler("person", person))
     application.add_handler(CommandHandler("caps", caps))
     application.add_handler(CommandHandler("classes", classes))
