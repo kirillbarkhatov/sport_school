@@ -156,3 +156,16 @@ def test_certificate_reconcile_keeps_import_choice(club):
         reconcile_athlete_certificate_validity()
         actual = AthleteDocument.objects.get(athlete=anna, doc_type=DocumentType.MED_CERT, is_actual=True)
     assert actual.document.original_name == "Образцова справка 2026.pdf"
+
+
+def test_already_linked_file_becomes_actual(club):
+    """Файл уже был привязан к спортсмену недействующим, действующего этого типа нет — импорт делает его действующим."""
+    org, source, athletes, existing = club
+    ivan = athletes[("Синтетов", "Иван")]
+    with organization_context(org):
+        link = AthleteDocument.objects.create(
+            athlete=ivan, document=existing, doc_type=DocumentType.BIRTH_CERTIFICATE, is_actual=False
+        )
+    _run(org, source)
+    link.refresh_from_db()
+    assert link.is_actual
