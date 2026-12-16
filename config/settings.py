@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     "federations",
     "access",
     "consents",
+    "cabinet",
 ]
 
 MIDDLEWARE = [

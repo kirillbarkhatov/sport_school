@@ -1,0 +1,103 @@
+"""Сериализаторы API Кабинета v1. Контракт — docs/api/cabinet-v1.openapi.yaml, типы фронтенда из него."""
+
+from rest_framework import serializers
+
+from . import access
+
+STATES = [
+    (access.NO_ACCOUNT, "Нет учётной записи с этим Telegram"),
+    (access.PENDING, "Заявка на рассмотрении"),
+    (access.REVOKED, "Доступ закрыт"),
+    (access.CLOSED, "Кабинет ещё не открыт: клуб не утвердил текст согласия"),
+    (access.CONSENT_REQUIRED, "Нужно согласие"),
+    (access.READY, "Доступ есть"),
+]
+DOC_STATUSES = ["ok", "expiring", "expired", "missing", "no_date"]
+ATTENDANCE = ["unknown", "confirmed", "declined", "pending"]
+
+
+class ErrorSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+class SessionSerializer(serializers.Serializer):
+    token = serializers.CharField(help_text="Токен сессии; хранить только в памяти, слать в Authorization: Cabinet …")
+    expires_in = serializers.IntegerField(help_text="Секунд до конца сессии без активности")
+    state = serializers.ChoiceField(choices=STATES)
+
+
+class ProfileSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    surname = serializers.CharField()
+    phone = serializers.CharField()
+    email = serializers.CharField()
+
+
+class ConsentTextSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    version = serializers.CharField()
+    title = serializers.CharField()
+    body = serializers.CharField()
+    policy_url = serializers.CharField()
+    sha256 = serializers.CharField()
+
+
+class ConsentSerializer(serializers.Serializer):
+    version = serializers.CharField()
+    given_at = serializers.DateTimeField()
+    health = serializers.BooleanField()
+    distribution = serializers.BooleanField()
+    photo = serializers.BooleanField()
+
+
+class MeSerializer(serializers.Serializer):
+    state = serializers.ChoiceField(choices=STATES)
+    profile = ProfileSerializer(allow_null=True)
+    consent = ConsentSerializer(allow_null=True, help_text="Действующее согласие")
+    consent_text = ConsentTextSerializer(allow_null=True, help_text="Текст для экрана согласия (К7)")
+
+
+class ConsentRequestSerializer(serializers.Serializer):
+    text_id = serializers.IntegerField()
+    text_sha256 = serializers.CharField(max_length=64)
+    personal_data = serializers.BooleanField()
+    health = serializers.BooleanField(default=False)
+    distribution = serializers.BooleanField(default=False)
+    photo = serializers.BooleanField(default=False)
+
+
+class DocumentChipSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    label = serializers.CharField()
+    status = serializers.ChoiceField(choices=DOC_STATUSES)
+    valid_until = serializers.DateField(allow_null=True)
+
+
+class TrainingSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    starts_at = serializers.DateTimeField()
+    duration_min = serializers.IntegerField()
+    location = serializers.CharField()
+    group = serializers.CharField()
+    cancelled = serializers.BooleanField()
+    attendance = serializers.ChoiceField(choices=ATTENDANCE)
+
+
+class AthleteCardSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    surname = serializers.CharField()
+    age = serializers.IntegerField(allow_null=True)
+    groups = serializers.ListField(child=serializers.CharField())
+    documents = DocumentChipSerializer(many=True)
+    next_training = TrainingSerializer(allow_null=True)
+
+
+class AthleteDetailSerializer(AthleteCardSerializer):
+    date_of_birth = serializers.DateField(allow_null=True)
+    gender = serializers.CharField()
+    coaches = serializers.ListField(child=serializers.CharField())
+    rank = serializers.CharField()
+    level = serializers.CharField()
+    club = serializers.CharField()
+    representatives = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")

@@ -41,6 +41,7 @@ urlpatterns = [
     path("robots.txt", robots_txt, name="robots-txt"),
     path("favicon.ico", favicon, name="favicon"),
     path("api/live/v1/", include("results.live_api.urls", namespace="live_api")),
+    path("api/cabinet/v1/", include("cabinet.urls", namespace="cabinet_api")),  # BL-37: Mini App «Кабинет»
     path("admin/", admin.site.urls),
     path("", include("organizations.urls", namespace="organizations")),  # R3: /platform/, /org/, /join/
     path("access/", include("access.urls", namespace="access")),  # BL-35: доступ представителей
