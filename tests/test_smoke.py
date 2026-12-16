@@ -20,6 +20,8 @@ STATIC_PAGES = [
     "school:competition_create",
     "school:documents_bulk_upload",
     "school:documents_analysis_list",
+    "school:season_registry",
+    "school:season_registry_export",
     "users:login_page",
     "users:awaiting_approval",
     "api:person-list",

@@ -4,7 +4,7 @@ from django.urls import path
 
 from school.apps import SchoolConfig
 
-from . import views
+from . import registry, views
 
 app_name = SchoolConfig.name
 
@@ -109,6 +109,8 @@ urlpatterns = [
     ),
     path("documents/bulk-upload/", views.BulkDocumentUploadView.as_view(), name="documents_bulk_upload"),
     path("documents/analysis/", views.DocumentAIAnalysisListView.as_view(), name="documents_analysis_list"),
+    path("documents/season/", registry.SeasonRegistryView.as_view(), name="season_registry"),
+    path("documents/season/export/", registry.SeasonRegistryExportView.as_view(), name="season_registry_export"),
     path(
         "documents/<int:document_id>/binding/context/",
         views.DocumentBindingContextView.as_view(),

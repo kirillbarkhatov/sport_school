@@ -744,6 +744,7 @@ class DocumentType(models.TextChoices):
     BIRTH_CERTIFICATE = "birth_certificate", "Свидетельство о рождении"
     RANK_BOOK = "rank_book", "Разрядная книжка"
     RUSADA_CERTIFICATE = "rusada_certificate", "Сертификат РУСАДА"
+    OMS = "oms", "Полис ОМС"  # BL-40
     OTHER = "other", "Прочее"
 
 
