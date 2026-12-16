@@ -503,6 +503,11 @@ CELERY_BEAT_SCHEDULE_FILENAME = os.getenv("CELERY_BEAT_SCHEDULE_FILENAME", "/tmp
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_BEAT_SCHEDULE = {
+    # BL-38: напоминания представителям о сроках справок и страховок (30, 7 дней, день срока)
+    "cabinet-document-reminders": {
+        "task": "cabinet.tasks.send_document_reminders",
+        "schedule": crontab(hour=10, minute=0),
+    },
     "results-watchdog": {
         "task": "results.watchdog",
         "schedule": 30.0,

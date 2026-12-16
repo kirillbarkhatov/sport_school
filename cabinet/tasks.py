@@ -11,7 +11,7 @@ from django.utils import timezone
 from telegram import Bot
 from telegram.error import TelegramError
 
-from organizations.context import organization_by_id, organization_context
+from organizations.context import for_each_organization, organization_by_id, organization_context
 
 from . import submissions
 from .models import DocumentSubmission
@@ -44,3 +44,12 @@ def notify_submission_decision(submission_id: int, *, organization_id: int | Non
             logger.warning("cabinet: уведомление о документе не отправлено submission=%s: %s", submission_id, exc)
             return False
         return True
+
+
+@shared_task(acks_late=False)
+@for_each_organization
+def send_document_reminders() -> int:
+    """Раз в день: напоминания о сроках справок и страховок (BL-38). Повтор в тот же день ничего не шлёт."""
+    from . import reminders
+
+    return reminders.send_due()
