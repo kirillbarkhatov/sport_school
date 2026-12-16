@@ -101,3 +101,41 @@ class AthleteDetailSerializer(AthleteCardSerializer):
     level = serializers.CharField()
     club = serializers.CharField()
     representatives = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")
+
+
+SUBMISSION_STATUSES = ["pending", "accepted", "rejected"]
+
+
+class SubmissionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    type = serializers.CharField()
+    label = serializers.CharField()
+    status = serializers.ChoiceField(choices=SUBMISSION_STATUSES)
+    reject_reason = serializers.CharField(help_text="Пусто, если не отклонён")
+    created_at = serializers.DateTimeField()
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+    valid_until = serializers.DateField(allow_null=True, help_text="Срок, который поставил сотрудник при приёме")
+    can_view = serializers.BooleanField(help_text="Файл справки — только с согласием на сведения о здоровье")
+
+
+class UploadTypeSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    label = serializers.CharField()
+    health = serializers.BooleanField(help_text="Сведения о здоровье: загрузка только с таким согласием")
+
+
+class AthleteDocumentsSerializer(serializers.Serializer):
+    documents = DocumentChipSerializer(many=True, help_text="Статусы и сроки документов сезона")
+    submissions = SubmissionSerializer(many=True, help_text="Только ваши загрузки (BL-44)")
+    upload_types = UploadTypeSerializer(many=True)
+    health_allowed = serializers.BooleanField(help_text="Есть согласие на сведения о здоровье")
+
+
+class SubmissionUploadSerializer(serializers.Serializer):
+    doc_type = serializers.CharField()
+    file = serializers.FileField(help_text="PDF или фото, до 20 МБ")
+
+
+class FileLinkSerializer(serializers.Serializer):
+    url = serializers.CharField(help_text="Ссылка на файл, действует expires_in секунд; открыть сразу")
+    expires_in = serializers.IntegerField()

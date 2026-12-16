@@ -38,6 +38,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/athletes/{athlete_id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Спортсмен: документы — статусы и ваши загрузки (К3, К4) */
+        get: operations["cabinet_athlete_documents"];
+        put?: never;
+        /** Загрузить документ на проверку (К4) */
+        post: operations["cabinet_athlete_document_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cabinet/v1/athletes/{athlete_id}/trainings/": {
         parameters: {
             query?: never;
@@ -140,6 +158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/submissions/{submission_id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ссылка на файл своей загрузки (5 минут, с журналом) */
+        post: operations["cabinet_submission_file_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -170,6 +205,15 @@ export interface components {
             club: string;
             /** @description Роли с доступом, без имён */
             representatives: string[];
+        };
+        AthleteDocuments: {
+            /** @description Статусы и сроки документов сезона */
+            documents: components["schemas"]["DocumentChip"][];
+            /** @description Только ваши загрузки (BL-44) */
+            submissions: components["schemas"]["Submission"][];
+            upload_types: components["schemas"]["UploadType"][];
+            /** @description Есть согласие на сведения о здоровье */
+            health_allowed: boolean;
         };
         /**
          * @description * `unknown` - unknown
@@ -209,12 +253,26 @@ export interface components {
         DocumentChip: {
             type: string;
             label: string;
-            status: components["schemas"]["StatusEnum"];
+            status: components["schemas"]["DocumentChipStatusEnum"];
             /** Format: date */
             valid_until: string | null;
         };
+        /**
+         * @description * `ok` - ok
+         *     * `expiring` - expiring
+         *     * `expired` - expired
+         *     * `missing` - missing
+         *     * `no_date` - no_date
+         * @enum {string}
+         */
+        DocumentChipStatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
         Error: {
             detail: string;
+        };
+        FileLink: {
+            /** @description Ссылка на файл, действует expires_in секунд; открыть сразу */
+            url: string;
+            expires_in: number;
         };
         Me: {
             state: components["schemas"]["StateEnum"];
@@ -247,15 +305,40 @@ export interface components {
          * @enum {string}
          */
         StateEnum: "no_account" | "pending" | "revoked" | "closed" | "consent_required" | "ready";
+        Submission: {
+            id: number;
+            type: string;
+            label: string;
+            status: components["schemas"]["SubmissionStatusEnum"];
+            /** @description Пусто, если не отклонён */
+            reject_reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            /**
+             * Format: date
+             * @description Срок, который поставил сотрудник при приёме
+             */
+            valid_until: string | null;
+            /** @description Файл справки — только с согласием на сведения о здоровье */
+            can_view: boolean;
+        };
         /**
-         * @description * `ok` - ok
-         *     * `expiring` - expiring
-         *     * `expired` - expired
-         *     * `missing` - missing
-         *     * `no_date` - no_date
+         * @description * `pending` - pending
+         *     * `accepted` - accepted
+         *     * `rejected` - rejected
          * @enum {string}
          */
-        StatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
+        SubmissionStatusEnum: "pending" | "accepted" | "rejected";
+        SubmissionUploadRequest: {
+            doc_type: string;
+            /**
+             * Format: binary
+             * @description PDF или фото, до 20 МБ
+             */
+            file: string;
+        };
         Training: {
             id: number;
             /** Format: date-time */
@@ -265,6 +348,12 @@ export interface components {
             group: string;
             cancelled: boolean;
             attendance: components["schemas"]["AttendanceEnum"];
+        };
+        UploadType: {
+            type: string;
+            label: string;
+            /** @description Сведения о здоровье: загрузка только с таким согласием */
+            health: boolean;
         };
     };
     responses: never;
@@ -329,6 +418,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AthleteDetail"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_athlete_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteDocuments"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_athlete_document_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubmissionUploadRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Submission"];
+                };
+            };
+            /** @description Файл или тип не подходят */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Нет сессии или она истекла: войти заново по initData */
@@ -562,6 +760,54 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    cabinet_submission_file_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLink"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

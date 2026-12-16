@@ -1,4 +1,4 @@
-"""API Кабинета v1: /api/cabinet/v1/… (BL-37). Только чтение данных, плюс согласие.
+"""API Кабинета v1: /api/cabinet/v1/… (BL-37). Чтение данных, согласие, загрузка документов на проверку (BL-38).
 
 Вход: `POST session/` с заголовком `X-Telegram-Init-Data` → токен сессии (30 мин, продление при активности).
 Дальше — `Authorization: Cabinet <токен>`. Каждый запрос заново проверяет доступ по базе (`cabinet.access`).
@@ -10,28 +10,37 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.http import Http404
+from django.http import FileResponse, Http404
+from django.urls import reverse
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import authentication, exceptions
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from access.services import audit
 from consents import services as consents
 from organizations.auth import user_by_telegram
 from organizations.context import organization_context
 from organizations.models import Organization
 from results.live_api.telegram_auth import InitDataError, verify_init_data
-from school.models import Athlete
+from school.models import Athlete, DocumentType
 
-from . import access, builders, session
+from . import access, builders, session, submissions
+from .models import DocumentSubmission
 from .serializers import (
     AthleteCardSerializer,
     AthleteDetailSerializer,
+    AthleteDocumentsSerializer,
     ConsentRequestSerializer,
     ErrorSerializer,
+    FileLinkSerializer,
     MeSerializer,
     SessionSerializer,
+    SubmissionSerializer,
+    SubmissionUploadSerializer,
     TrainingSerializer,
 )
 
@@ -289,3 +298,148 @@ class AthleteTrainingsView(AthleteMixin, CabinetView):
         result = self.ready_access()
         athlete = self.athlete(result, athlete_id)
         return Response(TrainingSerializer(builders.trainings(athlete), many=True).data)
+
+
+# --- Документы (BL-38) ---------------------------------------------------------------------------------------
+
+
+def _submission_data(item, scope) -> dict:
+    return {
+        "id": item.pk,
+        "type": item.doc_type,
+        "label": item.get_doc_type_display(),
+        "status": item.status,
+        "reject_reason": item.reject_reason,
+        "created_at": item.created_at,
+        "reviewed_at": item.reviewed_at,
+        "valid_until": item.athlete_document.valid_until if item.athlete_document_id else None,
+        "can_view": submissions.can_view(item, scope),
+    }
+
+
+class AthleteDocumentsView(AthleteMixin, CabinetView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    def _payload(self, result, athlete) -> dict:
+        items = (
+            DocumentSubmission.objects.filter(athlete=athlete, submitted_by=result.user)
+            .select_related("athlete_document")
+            .order_by("-created_at")[:50]
+        )
+        health = bool(result.scope and result.scope.health_files)
+        return {
+            "documents": builders.document_chips(athlete, timezone.localdate()),
+            "submissions": [_submission_data(item, result.scope) for item in items],
+            "upload_types": [
+                {"type": t, "label": DocumentType(t).label, "health": t in submissions.HEALTH_TYPES}
+                for t in submissions.SUBMIT_TYPES
+            ],
+            "health_allowed": health,
+        }
+
+    @extend_schema(
+        operation_id="cabinet_athlete_documents",
+        summary="Спортсмен: документы — статусы и ваши загрузки (К3, К4)",
+        responses={200: AthleteDocumentsSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def get(self, request, athlete_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        return Response(AthleteDocumentsSerializer(self._payload(result, athlete)).data)
+
+    @extend_schema(
+        operation_id="cabinet_athlete_document_upload",
+        summary="Загрузить документ на проверку (К4)",
+        request={"multipart/form-data": SubmissionUploadSerializer},
+        responses={
+            201: SubmissionSerializer,
+            400: OpenApiResponse(ErrorSerializer, description="Файл или тип не подходят"),
+            401: UNAUTHORIZED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+        },
+    )
+    def post(self, request, athlete_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        form = SubmissionUploadSerializer(data=request.data)
+        if not form.is_valid():
+            return Response({"detail": "Выберите тип документа и файл."}, status=400)
+        doc_type = form.validated_data["doc_type"]
+        if doc_type in submissions.HEALTH_TYPES and not (result.scope and result.scope.health_files):
+            raise exceptions.PermissionDenied("Справку можно загрузить с согласием на сведения о здоровье (профиль).")
+        try:
+            item = submissions.submit(
+                user=result.user,
+                athlete=athlete,
+                doc_type=doc_type,
+                uploaded=form.validated_data["file"],
+                organization=request.user.organization,
+            )
+        except submissions.SubmissionError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(SubmissionSerializer(_submission_data(item, result.scope)).data, status=201)
+
+
+class SubmissionFileLinkView(CabinetView):
+    @extend_schema(
+        operation_id="cabinet_submission_file_link",
+        summary="Ссылка на файл своей загрузки (5 минут, с журналом)",
+        request=None,
+        responses={200: FileLinkSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def post(self, request, submission_id: int):
+        result = self.ready_access()
+        item = DocumentSubmission.objects.filter(
+            pk=submission_id, submitted_by=result.user, athlete_id__in=result.athlete_ids
+        ).first()
+        if item is None:
+            raise Http404
+        if not submissions.can_view(item, result.scope):
+            raise exceptions.PermissionDenied("Файл справки открывается с согласием на сведения о здоровье.")
+        audit(request.user.organization, result.user, "cabinet_document_view", "document_submission", item.pk)
+        token = submissions.file_token(item, result.user)
+        url = reverse("cabinet_api:submission-file", args=[token])
+        return Response({"url": url, "expires_in": submissions.FILE_LINK_SECONDS})
+
+
+@extend_schema(exclude=True)
+class SubmissionFileView(APIView):
+    """Файл по ссылке из SubmissionFileLinkView. Без заголовка сессии (открывается в браузере Telegram),
+    но доступ проверяется заново: ссылка на 5 минут, тот же пользователь, ребёнок всё ещё его, согласие на месте."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes: list = []
+
+    def get(self, request, token: str):
+        organization = _request_org(request)
+        try:
+            submission_id, user_id = submissions.read_file_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        if organization is None:
+            raise Http404
+        with organization_context(organization):
+            item = DocumentSubmission.objects.select_related("document").filter(pk=submission_id).first()
+            user = get_user_model().objects.filter(pk=user_id, is_active=True).first()
+            if item is None or user is None or item.submitted_by_id != user.pk:
+                raise Http404
+            result = access.resolve(user, organization)
+            if (
+                not result.ready
+                or item.athlete_id not in result.athlete_ids
+                or not submissions.can_view(item, result.scope)
+            ):
+                raise Http404
+            document = item.document
+            response = FileResponse(
+                document.file.open("rb"),
+                as_attachment=False,
+                filename=document.original_name or "document",
+                content_type=document.mime_type or "application/octet-stream",
+            )
+        response["Cache-Control"] = "no-store"
+        response["Referrer-Policy"] = "no-referrer"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

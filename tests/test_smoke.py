@@ -33,6 +33,7 @@ STATIC_PAGES = [
     "members:members_list",
     "members:members_create",
     "access:page",
+    "document_review:list",
     "classes:class_list",
     "classes:class_create",
     "groups:group_list",
