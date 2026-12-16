@@ -24,6 +24,7 @@ from django.utils import timezone
 from .models import Athlete, AthleteDocument, Document, DocumentAIAnalysis, DocumentType
 
 STORAGE_PREFIX = "club-import"
+RETYPE_TO_OMS = (DocumentType.MED_CERT, DocumentType.INSURANCE)
 ARCHIVE_MARKERS = ("архив", "archive", "old", "стар")
 EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".heic", ".rtf", ".doc", ".docx"}
 
@@ -101,6 +102,7 @@ class Item:
 class Plan:
     items: list[Item] = field(default_factory=list)
     skipped_extensions: int = 0
+    retype_oms: int = 0
 
     def counts(self) -> dict[str, object]:
         unique = [i for i in self.items if i.duplicate_of is None]
@@ -119,6 +121,7 @@ class Plan:
             "athlete_not_found": sum(1 for i in unique if not i.athlete_ids),
             "athletes_with_files": len(athletes),
             "will_be_actual": sum(1 for i in unique if i.actual),
+            "will_retype_oms": self.retype_oms,
         }
 
 
@@ -149,7 +152,25 @@ def build_plan(source: Path, *, today=None) -> Plan:
         seen.setdefault(digest, relative)
         plan.items.append(item)
     _choose_actual(plan)
+    plan.retype_oms = len(_oms_links_to_retype(plan))
     return plan
+
+
+def _oms_links_to_retype(plan: Plan):
+    """Связи, где файл по имени — полис ОМС, а привязан справкой или страховкой (до BL-40 типа «ОМС» не было)."""
+    pairs = {
+        (item.sha256, item.athlete_ids[0])
+        for item in plan.items
+        if item.doc_type == DocumentType.OMS and len(item.athlete_ids) == 1
+    }
+    if not pairs:
+        return AthleteDocument.objects.none()
+    links = AthleteDocument.objects.filter(
+        doc_type__in=RETYPE_TO_OMS,
+        athlete_id__in={a for _, a in pairs},
+        document__content_hash__in={h for h, _ in pairs},
+    ).select_related("document")
+    return [link for link in links if (link.document.content_hash, link.athlete_id) in pairs]
 
 
 def _choose_actual(plan: Plan) -> None:
@@ -161,10 +182,13 @@ def _choose_actual(plan: Plan) -> None:
             groups[(item.athlete_ids[0], item.doc_type)].append(item)
     if not groups:
         return
+    retyped = {link.pk for link in _oms_links_to_retype(plan)}
     has_actual = set(
         AthleteDocument.objects.filter(
             athlete_id__in={a for a, _ in groups}, doc_type__in={t for _, t in groups}, is_actual=True
-        ).values_list("athlete_id", "doc_type")
+        )
+        .exclude(pk__in=retyped)
+        .values_list("athlete_id", "doc_type")
     )
     for key, items in groups.items():
         if key not in has_actual:
@@ -178,6 +202,7 @@ class Result:
     linked: int = 0
     already_linked: int = 0
     made_actual: int = 0
+    retyped_oms: int = 0
     unlinked: int = 0
     ai_skipped: int = 0
 
@@ -194,6 +219,12 @@ def apply_plan(plan: Plan, *, uploaded_by=None) -> Result:
     """Запись: новые файлы — в хранилище под club-import/, связи со спортсменами, отметка «без AI».
     Повторный запуск ничего не дублирует: файл узнаётся по хешу, связь — по паре документ + спортсмен."""
     result = Result()
+    with transaction.atomic():
+        for link in _oms_links_to_retype(plan):
+            link.doc_type = DocumentType.OMS
+            link.is_actual = False
+            link.save(update_fields=["doc_type", "is_actual"])
+            result.retyped_oms += 1
     by_hash: dict[str, Document] = {}
     # Архив — первым, выбранная действующая версия — последней: сверка справок (reconcile_athlete_certificate_validity)
     # среди справок без срока считает действующей самую новую по created_at — она должна совпасть с выбором импорта.

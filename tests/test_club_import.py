@@ -169,3 +169,24 @@ def test_already_linked_file_becomes_actual(club):
     _run(org, source)
     link.refresh_from_db()
     assert link.is_actual
+
+
+def test_oms_file_linked_as_certificate_is_retyped(club):
+    """До BL-40 полис ОМС привязывали справкой: импорт по имени файла переводит связь в «ОМС» и снимает «действующую справку»."""
+    org, source, athletes, _ = club
+    anna = athletes[("Образцова", "Анна")]
+    content = (source / "Образцова ОМС.pdf").read_bytes()
+    with organization_context(org):
+        document = Document.objects.create(
+            file="documents/2026/03/o.pdf", original_name="o.pdf", content_hash=hashlib.sha256(content).hexdigest()
+        )
+        link = AthleteDocument.objects.create(
+            athlete=anna, document=document, doc_type=DocumentType.MED_CERT, is_actual=True
+        )
+    assert "will_retype_oms: 1" in _run(org, source, "--dry-run")
+    _run(org, source)
+    link.refresh_from_db()
+    assert link.doc_type == DocumentType.OMS and link.is_actual
+    with organization_context(org):
+        actual_med = AthleteDocument.objects.get(athlete=anna, doc_type=DocumentType.MED_CERT, is_actual=True)
+    assert actual_med.document.original_name == "Образцова справка 2026.pdf"
