@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
-    "gen:api": "openapi-typescript ../docs/api/live-v1.openapi.yaml -o src/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../docs/api/live-v1.openapi.yaml -o src/api/schema.d.ts",
+    "gen:api:cabinet": "openapi-typescript ../docs/api/cabinet-v1.openapi.yaml -o src/api/cabinet-schema.d.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",

@@ -11,6 +11,10 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     assetsDir: "assets",
+    // Две страницы: трансляция (index.html → /live/…) и Кабинет (cabinet.html → /cabinet/…, BL-37)
+    rollupOptions: {
+      input: { live: "index.html", cabinet: "cabinet.html" },
+    },
   },
   server: {
     // Локальная разработка: API Django на 8000.
