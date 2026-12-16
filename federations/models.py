@@ -122,6 +122,12 @@ class SyncRun(models.Model):
     )
     created_at = models.DateTimeField("Создан", auto_now_add=True)
     started_at = models.DateTimeField("Начат", null=True, blank=True)
+    heartbeat_at = models.DateTimeField(
+        "Последняя отметка",
+        null=True,
+        blank=True,
+        help_text="Обновляется по ходу сбора; запуск «Идёт» без свежей отметки считается прерванным (C12)",
+    )
     finished_at = models.DateTimeField("Закончен", null=True, blank=True)
 
     class Meta:

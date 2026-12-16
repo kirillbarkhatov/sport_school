@@ -19,7 +19,6 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Q
 from django.utils import timezone
 
 from federations import sync
@@ -54,12 +53,12 @@ def _supports(source: FedSource, scope: str) -> bool:
 
 
 def _busy(source: FedSource) -> bool:
+    """В очереди не дольше 6 ч или идёт со свежей отметкой (C12): зависший запуск плановые не блокирует."""
     recent = timezone.now() - STALE_PENDING
-    return (
-        SyncRun.objects.filter(source=source, status__in=(SyncRun.Status.PENDING, SyncRun.Status.RUNNING))
-        .filter(Q(created_at__gte=recent) | Q(started_at__gte=recent))
-        .exists()
-    )
+    runs = SyncRun.objects.filter(source=source)
+    pending = runs.filter(status=SyncRun.Status.PENDING, created_at__gte=recent)
+    running = runs.filter(status=SyncRun.Status.RUNNING).filter(sync.alive_q())
+    return pending.exists() or running.exists()
 
 
 def run_plan(plan: str, *, enqueue=None) -> list[SyncRun]:
@@ -71,6 +70,7 @@ def run_plan(plan: str, *, enqueue=None) -> list[SyncRun]:
         return []
     if enqueue is None:
         from federations.tasks import enqueue
+    sync.recover_interrupted(enqueue=enqueue)
     now = timezone.now()
     created: list[SyncRun] = []
     for source in FedSource.objects.filter(is_active=True).order_by("code"):

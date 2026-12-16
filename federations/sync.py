@@ -14,6 +14,13 @@
 Правила сайта соблюдает клиент (`client.py`). На 403/429/CAPTCHA источник помечается остановленным
 до `blocked_until`, запуск — `stopped`; новые запуски по источнику не начинаются, пока блокировка не истекла.
 Ошибка разбора одной страницы не останавливает запуск: она пишется в `FedPage.parse_error` и в журнал.
+
+Перезапуск воркера (C12, BL-33). Пока запуск идёт, `heartbeat_at` обновляется после каждой страницы (не чаще
+`HEARTBEAT_EVERY`). «Занят» источник только при свежей отметке (`HEARTBEAT_STALE`), а не 6 ч от старта.
+Запуск «Идёт» без свежей отметки, а при старте воркера сборщика — любой запуск «Идёт», считается прерванным:
+`recover_interrupted` ставит ему «Ошибка» с причиной и создаёт продолжение с теми же параметрами
+(импорт идемпотентный, разобранные протоколы пропускаются). Не больше `MAX_CONTINUATIONS` продолжений подряд,
+дальше — алерт в служебный чат (логгер `federations.alerts`).
 """
 
 from __future__ import annotations
@@ -36,6 +43,12 @@ from federations.parsers import fgsspb, ski47
 from federations.parsers.base import ParseError
 
 logger = logging.getLogger(__name__)
+alerts = logging.getLogger("federations.alerts")
+
+HEARTBEAT_EVERY = timedelta(seconds=30)
+HEARTBEAT_STALE = timedelta(minutes=15)
+MAX_CONTINUATIONS = 3
+INTERRUPTED = "Прерван"
 
 DEFAULT_BLOCK = timedelta(hours=6)
 MAX_CONSECUTIVE_ERRORS = 3
@@ -83,6 +96,16 @@ class Runner:
         self._client_factory = client_factory or (lambda rules: FedClient(rules))
         self._client: FedClient | None = None
         self._consecutive_errors = 0
+        self._last_beat = None
+
+    def beat(self) -> None:
+        """Отметка «запуск жив» — не чаще HEARTBEAT_EVERY, отдельным UPDATE без перезаписи журнала."""
+        now = timezone.now()
+        if self._last_beat and now - self._last_beat < HEARTBEAT_EVERY:
+            return
+        self._last_beat = now
+        self.run.heartbeat_at = now
+        SyncRun.objects.filter(pk=self.run.pk).update(heartbeat_at=now)
 
     # --- журнал и счётчики ---------------------------------------------------------------------
 
@@ -114,6 +137,7 @@ class Runner:
 
     def fetch_page(self, url: str, kind: str) -> tuple[FedPage, bool]:
         """Страница из сети с условными заголовками. Возвращает (страница, изменилась ли)."""
+        self.beat()
         page = FedPage.objects.filter(source=self.source, url=url).first() or FedPage(
             source=self.source, url=url, kind=kind
         )
@@ -304,6 +328,7 @@ class Runner:
         for page in sorted(pages[: self._limit()], key=lambda p: (order.get(p.kind, 9), p.pk)):
             handler = handlers.get(page.kind)
             if handler:
+                self.beat()
                 self.counters["pages_reparsed"] += 1
                 handler(page)
 
@@ -325,7 +350,9 @@ class Runner:
                 f"Источник остановлен до {timezone.localtime(self.source.blocked_until):%d.%m %H:%M}: "
                 f"{self.source.blocked_reason}",
             )
-        self._save_progress(status=SyncRun.Status.RUNNING, started_at=timezone.now())
+        now = timezone.now()
+        self._last_beat = now
+        self._save_progress(status=SyncRun.Status.RUNNING, started_at=now, heartbeat_at=now)
         self.note(f"старт: {run.get_scope_display()}{' (без записи в базу)' if run.dry_run else ''}")
         try:
             handler = getattr(self, f"scope_{run.scope}", None)
@@ -370,11 +397,16 @@ def start_run(
     return SyncRun.objects.create(source=source, scope=scope, params=params or {}, dry_run=dry_run, retry_of=retry_of)
 
 
+def alive_q() -> Q:
+    """Запуск «Идёт» и жив: свежая отметка (у старых запусков без отметки — свежий старт)."""
+    recent = timezone.now() - HEARTBEAT_STALE
+    return Q(heartbeat_at__gte=recent) | Q(heartbeat_at__isnull=True, started_at__gte=recent)
+
+
 def active_run_exists(source: FedSource, *, exclude_pk: int | None = None) -> bool:
-    """Идёт ли уже запуск по источнику (один поток на домен). Зависший дольше 6 ч не считается."""
-    recent = timezone.now() - timedelta(hours=6)
+    """Идёт ли уже запуск по источнику (один поток на домен). Без свежей отметки — не идёт (C12)."""
     queryset = SyncRun.objects.filter(source=source, status=SyncRun.Status.RUNNING).filter(
-        Q(started_at__gte=recent) | Q(started_at__isnull=True)
+        alive_q() | Q(started_at__isnull=True)
     )
     if exclude_pk:
         queryset = queryset.exclude(pk=exclude_pk)
@@ -397,3 +429,50 @@ def execute_run(run_id: int, *, client_factory=None) -> SyncRun:
 
 def retry(run: SyncRun) -> SyncRun:
     return start_run(run.source, run.scope, params=run.params, dry_run=run.dry_run, retry_of=run)
+
+
+def recover_interrupted(*, all_running: bool = False, reason: str = "", enqueue=None) -> list[SyncRun]:
+    """Запуски «Идёт», которые никто не выполняет → «Ошибка: Прерван», и по одному продолжению (C12).
+
+    all_running — при старте воркера сборщика: он один и с `-c 1`, значит, ни один запуск «Идёт» сейчас не
+    выполняется. Иначе прерванным считается только запуск без свежей отметки. Повторный вызов не плодит
+    продолжений: статус меняется условным UPDATE, продолжение создаёт тот, чей UPDATE прошёл.
+    Возвращает созданные продолжения.
+    """
+    if enqueue is None:
+        from federations.tasks import enqueue
+    queryset = SyncRun.objects.filter(status=SyncRun.Status.RUNNING).select_related("source")
+    if not all_running:
+        queryset = queryset.exclude(alive_q())
+    reason = reason or f"нет отметки хода больше {int(HEARTBEAT_STALE.total_seconds() // 60)} мин"
+    created: list[SyncRun] = []
+    for run in queryset.order_by("pk"):
+        now = timezone.now()
+        message = f"{INTERRUPTED}: {reason}"
+        stamp = timezone.localtime(now).strftime("%H:%M:%S")
+        updated = SyncRun.objects.filter(pk=run.pk, status=SyncRun.Status.RUNNING).update(
+            status=SyncRun.Status.FAILED,
+            error=message,
+            finished_at=now,
+            log=(run.log + "\n" if run.log else "") + f"{stamp} {message}",
+        )
+        if not updated:
+            continue
+        logger.warning("federations sync #%s: %s", run.pk, message)
+        step = int(run.params.get("continuation", 0)) + 1
+        if step > MAX_CONTINUATIONS:
+            alerts.error(
+                "Сбор %s (%s) прерван %s раза подряд, продолжение не ставится: запуск #%s. %s",
+                run.source.code,
+                run.get_scope_display(),
+                step,
+                run.pk,
+                reason,
+            )
+            continue
+        continuation = start_run(
+            run.source, run.scope, params={**run.params, "continuation": step}, dry_run=run.dry_run, retry_of=run
+        )
+        enqueue(continuation)
+        created.append(continuation)
+    return created
