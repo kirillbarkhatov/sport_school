@@ -1,0 +1,577 @@
+openapi: 3.1.0
+info:
+  title: Кабинет — API для Telegram Mini App
+  version: 1.0.0
+  description: 'Вход по initData Telegram → сессия 30 минут (Authorization: Cabinet
+    <токен>). Чужой спортсмен — 404. Ответы не кэшируются (no-store).'
+paths:
+  /api/cabinet/v1/athletes/:
+    get:
+      operationId: cabinet_athletes
+      summary: Мои спортсмены (К2)
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+  /api/cabinet/v1/athletes/{athlete_id}/:
+    get:
+      operationId: cabinet_athlete
+      summary: 'Спортсмен: профиль (К3)'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/athletes/{athlete_id}/trainings/:
+    get:
+      operationId: cabinet_athlete_trainings
+      summary: 'Спортсмен: тренировки на 2 недели (К3)'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Training'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/consent/:
+    post:
+      operationId: cabinet_consent_give
+      summary: 'Согласие (К7): подтверждается свежим initData'
+      parameters:
+      - in: header
+        name: X-Telegram-Init-Data
+        schema:
+          type: string
+        description: Telegram.WebApp.initData как есть
+        required: true
+      tags:
+      - consent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConsentRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConsentRequestRequest'
+        required: true
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/cabinet/v1/consent/revoke/:
+    post:
+      operationId: cabinet_consent_revoke
+      summary: 'Отозвать согласие: данные закрываются сразу'
+      tags:
+      - consent
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+  /api/cabinet/v1/me/:
+    get:
+      operationId: cabinet_me
+      summary: Состояние входа, профиль, согласие
+      tags:
+      - me
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+  /api/cabinet/v1/session/:
+    post:
+      operationId: cabinet_session_create
+      summary: 'Вход: initData → сессия Кабинета'
+      parameters:
+      - in: header
+        name: X-Telegram-Init-Data
+        schema:
+          type: string
+        description: Telegram.WebApp.initData как есть
+        required: true
+      tags:
+      - session
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/cabinet/v1/session/end/:
+    post:
+      operationId: cabinet_session_end
+      summary: Выход
+      tags:
+      - session
+      security:
+      - cabinetSession: []
+      responses:
+        '204':
+          description: No response body
+components:
+  schemas:
+    AthleteCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        surname:
+          type: string
+        age:
+          type:
+          - integer
+          - 'null'
+        groups:
+          type: array
+          items:
+            type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentChip'
+        next_training:
+          oneOf:
+          - $ref: '#/components/schemas/Training'
+          - type: 'null'
+      required:
+      - age
+      - documents
+      - groups
+      - id
+      - name
+      - next_training
+      - surname
+    AthleteDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        surname:
+          type: string
+        age:
+          type:
+          - integer
+          - 'null'
+        groups:
+          type: array
+          items:
+            type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentChip'
+        next_training:
+          oneOf:
+          - $ref: '#/components/schemas/Training'
+          - type: 'null'
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          type: string
+        coaches:
+          type: array
+          items:
+            type: string
+        rank:
+          type: string
+        level:
+          type: string
+        club:
+          type: string
+        representatives:
+          type: array
+          items:
+            type: string
+          description: Роли с доступом, без имён
+      required:
+      - age
+      - club
+      - coaches
+      - date_of_birth
+      - documents
+      - gender
+      - groups
+      - id
+      - level
+      - name
+      - next_training
+      - rank
+      - representatives
+      - surname
+    AttendanceEnum:
+      enum:
+      - unknown
+      - confirmed
+      - declined
+      - pending
+      type: string
+      description: '* `unknown` - unknown
+
+        * `confirmed` - confirmed
+
+        * `declined` - declined
+
+        * `pending` - pending'
+    Consent:
+      type: object
+      properties:
+        version:
+          type: string
+        given_at:
+          type: string
+          format: date-time
+        health:
+          type: boolean
+        distribution:
+          type: boolean
+        photo:
+          type: boolean
+      required:
+      - distribution
+      - given_at
+      - health
+      - photo
+      - version
+    ConsentRequestRequest:
+      type: object
+      properties:
+        text_id:
+          type: integer
+        text_sha256:
+          type: string
+          minLength: 1
+          maxLength: 64
+        personal_data:
+          type: boolean
+        health:
+          type: boolean
+          default: false
+        distribution:
+          type: boolean
+          default: false
+        photo:
+          type: boolean
+          default: false
+      required:
+      - personal_data
+      - text_id
+      - text_sha256
+    ConsentText:
+      type: object
+      properties:
+        id:
+          type: integer
+        version:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        policy_url:
+          type: string
+        sha256:
+          type: string
+      required:
+      - body
+      - id
+      - policy_url
+      - sha256
+      - title
+      - version
+    DocumentChip:
+      type: object
+      properties:
+        type:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+      required:
+      - label
+      - status
+      - type
+      - valid_until
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    Me:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        profile:
+          oneOf:
+          - $ref: '#/components/schemas/Profile'
+          - type: 'null'
+        consent:
+          oneOf:
+          - $ref: '#/components/schemas/Consent'
+          - type: 'null'
+          description: Действующее согласие
+        consent_text:
+          oneOf:
+          - $ref: '#/components/schemas/ConsentText'
+          - type: 'null'
+          description: Текст для экрана согласия (К7)
+      required:
+      - consent
+      - consent_text
+      - profile
+      - state
+    Profile:
+      type: object
+      properties:
+        name:
+          type: string
+        surname:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+      required:
+      - email
+      - name
+      - phone
+      - surname
+    Session:
+      type: object
+      properties:
+        token:
+          type: string
+          description: 'Токен сессии; хранить только в памяти, слать в Authorization:
+            Cabinet …'
+        expires_in:
+          type: integer
+          description: Секунд до конца сессии без активности
+        state:
+          $ref: '#/components/schemas/StateEnum'
+      required:
+      - expires_in
+      - state
+      - token
+    StateEnum:
+      enum:
+      - no_account
+      - pending
+      - revoked
+      - closed
+      - consent_required
+      - ready
+      type: string
+      description: '* `no_account` - Нет учётной записи с этим Telegram
+
+        * `pending` - Заявка на рассмотрении
+
+        * `revoked` - Доступ закрыт
+
+        * `closed` - Кабинет ещё не открыт: клуб не утвердил текст согласия
+
+        * `consent_required` - Нужно согласие
+
+        * `ready` - Доступ есть'
+    StatusEnum:
+      enum:
+      - ok
+      - expiring
+      - expired
+      - missing
+      - no_date
+      type: string
+      description: '* `ok` - ok
+
+        * `expiring` - expiring
+
+        * `expired` - expired
+
+        * `missing` - missing
+
+        * `no_date` - no_date'
+    Training:
+      type: object
+      properties:
+        id:
+          type: integer
+        starts_at:
+          type: string
+          format: date-time
+        duration_min:
+          type: integer
+        location:
+          type: string
+        group:
+          type: string
+        cancelled:
+          type: boolean
+        attendance:
+          $ref: '#/components/schemas/AttendanceEnum'
+      required:
+      - attendance
+      - cancelled
+      - duration_min
+      - group
+      - id
+      - location
+      - starts_at
+  securitySchemes:
+    cabinetSession:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Cabinet <токен из POST /session/>
