@@ -60,6 +60,37 @@
   font-size: 15px;
   margin-bottom: 4px;
 }
+.now-bar-wrap {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.now-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--live);
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+.now-bar .live-dot {
+  background: #fff;
+  margin-right: 0;
+}
+.now-bar-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .live-dot {
   display: inline-block;
   width: 7px;

@@ -4,7 +4,7 @@ import type { GroupSummary } from "../api/client";
 import type { LiveContext } from "./context";
 import { useFavorites } from "./favorites";
 import { GroupsDrawer } from "./GroupsDrawer";
-import { isRunning } from "./phase";
+import { focusGroup, isRunning } from "./phase";
 
 const VISIBLE = 3;
 
@@ -21,10 +21,12 @@ export function GroupTabs({
   const [open, setOpen] = useState(false);
   const fav = useFavorites();
   const live = useOutletContext<LiveContext | undefined>();
+  const focusId = live ? (focusGroup(live.event)?.group.id ?? null) : null;
   const preferred = [
     ...groups.filter((g) => g.id === selectedId),
-    ...groups.filter((g) => g.id !== selectedId && isRunning(g)),
-    ...groups.filter((g) => g.id !== selectedId && !isRunning(g)),
+    ...groups.filter((g) => g.id !== selectedId && g.id === focusId),
+    ...groups.filter((g) => g.id !== selectedId && g.id !== focusId && isRunning(g)),
+    ...groups.filter((g) => g.id !== selectedId && g.id !== focusId && !isRunning(g)),
   ];
   const shown = new Set(preferred.slice(0, VISIBLE).map((g) => g.id));
   const hidden = groups.length - shown.size;
@@ -45,7 +47,7 @@ export function GroupTabs({
             aria-pressed={g.id === selectedId}
             onClick={() => onSelect(g.id)}
           >
-            {isRunning(g) && <span className="live-dot" aria-hidden />}
+            {g.id === focusId && <span className="live-dot" aria-label="сейчас едут" />}
             {g.name}
           </button>
         ))}
@@ -63,6 +65,7 @@ export function GroupTabs({
         <GroupsDrawer
           groups={groups}
           selectedId={selectedId}
+          focusId={focusId}
           onSelect={(id) => {
             setOpen(false);
             onSelect(id);

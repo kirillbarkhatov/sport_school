@@ -1,16 +1,19 @@
 import { useEffect } from "react";
 import type { GroupSummary } from "../api/client";
-import { isRunning, phaseLabel, progressText } from "./phase";
+import { phaseLabel, progressText } from "./phase";
 
 /** Экран 8 «Шторка групп»: все группы со статусом и прогрессом, по листам протокола. */
 export function GroupsDrawer({
   groups,
   selectedId,
+  focusId = null,
   onSelect,
   onClose,
 }: {
   groups: GroupSummary[];
   selectedId: number | null;
+  /** Группа, которая едет сейчас: только у неё отметка LIVE (B17). */
+  focusId?: number | null;
   onSelect: (id: number) => void;
   onClose: () => void;
 }) {
@@ -56,7 +59,7 @@ export function GroupsDrawer({
                         onClick={() => onSelect(g.id)}
                       >
                         <span className="sheet-name">
-                          {isRunning(g) && <span className="live-dot" aria-hidden />}
+                          {g.id === focusId && <span className="live-dot" aria-label="сейчас едут" />}
                           {g.name}
                         </span>
                         <span className={`phase phase-${phase.tone}`}>{phase.text}</span>

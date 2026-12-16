@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { installFakeApi } from "../test/fakeApi";
+import { event } from "../test/fixtures";
 
 function renderAt(path: string) {
   return render(
@@ -134,5 +135,83 @@ describe("ошибки трансляции", () => {
     installFakeApi();
     renderAt("/nope");
     expect(await screen.findByRole("heading")).toHaveTextContent("Трансляция не найдена");
+  });
+});
+
+describe("возврат к текущему старту (B17)", () => {
+  afterEach(() => {
+    delete window.Telegram;
+  });
+
+  it("на Live текущей группы плашки нет, LIVE — только у текущей группы", async () => {
+    installFakeApi();
+    renderAt("/tok");
+    await screen.findByRole("region", { name: "Последний финиш" });
+    expect(screen.queryByRole("link", { name: "Вернуться к текущему старту" })).toBeNull();
+    const tabs = screen.getByRole("navigation", { name: "Группы" });
+    // идут две группы (11 и 14), но едет сейчас одна
+    expect(within(tabs).getAllByLabelText("сейчас едут")).toHaveLength(1);
+    expect(within(tabs).getByRole("button", { name: /Девушки 2012–2013/ })).toContainElement(
+      within(tabs).getByLabelText("сейчас едут"),
+    );
+  });
+
+  it("с другой группы и с другого экрана плашка возвращает к текущему старту", async () => {
+    installFakeApi();
+    renderAt("/tok/table/12");
+    const bar = await screen.findByRole("link", { name: "Вернуться к текущему старту" });
+    expect(bar).toHaveTextContent("Сейчас едут: Девушки 2012–2013 · 2 заезд");
+    await userEvent.click(bar);
+    expect(await screen.findByRole("region", { name: "Последний финиш" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Вернуться к текущему старту" })).toBeNull();
+  });
+
+  it("выбор другой группы показывает плашку, выбор текущей снова следует за трансляцией", async () => {
+    installFakeApi();
+    renderAt("/tok");
+    await screen.findByRole("region", { name: "Последний финиш" });
+    const tabs = screen.getByRole("navigation", { name: "Группы" });
+    await userEvent.click(within(tabs).getByRole("button", { name: /Юноши 2012–2013/ }));
+    expect(await screen.findByRole("link", { name: "Вернуться к текущему старту" })).toBeInTheDocument();
+    await userEvent.click(within(tabs).getByRole("button", { name: /Девушки 2012–2013/ }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Вернуться к текущему старту" })).toBeNull());
+  });
+
+  it("после итога плашки нет", async () => {
+    installFakeApi((url) =>
+      url.pathname === "/api/live/v1/events/tok/"
+        ? { status: 200, body: { ...event, finished: true, status: "finished" } }
+        : undefined,
+    );
+    renderAt("/tok/table/12");
+    await screen.findByRole("navigation", { name: "Группы" });
+    expect(screen.queryByRole("link", { name: "Вернуться к текущему старту" })).toBeNull();
+  });
+
+  it("кнопка «Назад» Telegram на внутренних экранах ведёт на Live", async () => {
+    installFakeApi();
+    let handler: (() => void) | null = null;
+    const back = {
+      show: vi.fn(),
+      hide: vi.fn(),
+      onClick: vi.fn((h: () => void) => (handler = h)),
+      offClick: vi.fn(),
+    };
+    window.Telegram = {
+      WebApp: {
+        initData: "query_id=1",
+        themeParams: {},
+        BackButton: back,
+        ready() {},
+        expand() {},
+        onEvent() {},
+        offEvent() {},
+      },
+    };
+    renderAt("/tok/start/11");
+    await waitFor(() => expect(back.show).toHaveBeenCalled());
+    act(() => handler?.());
+    expect(await screen.findByRole("region", { name: "Последний финиш" })).toBeInTheDocument();
+    expect(back.hide).toHaveBeenCalled();
   });
 });

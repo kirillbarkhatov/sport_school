@@ -44,7 +44,8 @@ export function LivePage() {
       <GroupTabs
         groups={event.groups}
         selectedId={group.id}
-        onSelect={(id) => setParams({ g: String(id) }, { replace: true })}
+        // текущая группа — без ?g: экран снова следует за трансляцией (B17)
+        onSelect={(id) => setParams(id === live.focus?.group_id ? {} : { g: String(id) }, { replace: true })}
       />
 
       {last && (

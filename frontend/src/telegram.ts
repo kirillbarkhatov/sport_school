@@ -14,6 +14,13 @@ export type CloudStorage = {
   setItem(key: string, value: string, callback?: (error: string | null, stored?: boolean) => void): void;
 };
 
+export type BackButton = {
+  show(): void;
+  hide(): void;
+  onClick(handler: () => void): void;
+  offClick(handler: () => void): void;
+};
+
 export type TelegramWebApp = {
   initData: string;
   version?: string;
@@ -22,6 +29,7 @@ export type TelegramWebApp = {
   colorScheme?: "light" | "dark";
   themeParams: ThemeParams;
   initDataUnsafe?: { start_param?: string };
+  BackButton?: BackButton;
   ready(): void;
   expand(): void;
   onEvent(event: "themeChanged", handler: () => void): void;
