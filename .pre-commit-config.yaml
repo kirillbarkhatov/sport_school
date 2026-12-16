@@ -31,3 +31,8 @@ repos:
         language: script
         files: ^docker-compose(\.staging)?\.yml$
         pass_filenames: false
+      - id: no-personal-data-files
+        name: документы и изображения только в разрешённых каталогах (BL-47)
+        entry: scripts/check_pd_files.py
+        language: script
+        types: [file]
