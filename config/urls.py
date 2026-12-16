@@ -32,11 +32,12 @@ from api.views import (
 )
 from config.health import healthz
 from config.robots import favicon, robots_txt
-from results.spa import live_shell
+from results.spa import cabinet_shell, live_shell
 
 urlpatterns = [
     # Фронтенд трансляции (ADR-0001): любой путь внутри /live/ — оболочка SPA, маршруты решает клиент.
     re_path(r"^live/(?:.*)$", live_shell, name="live-app"),
+    re_path(r"^cabinet/(?:.*)$", cabinet_shell, name="cabinet-app"),  # BL-37: Mini App «Кабинет»
     path("healthz/", healthz, name="healthz"),
     path("robots.txt", robots_txt, name="robots-txt"),
     path("favicon.ico", favicon, name="favicon"),

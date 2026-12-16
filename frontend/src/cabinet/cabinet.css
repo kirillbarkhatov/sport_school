@@ -1,0 +1,24 @@
+/* Кабинет (BL-37): те же токены темы, что у трансляции. */
+.cab-center { text-align: center; padding-top: 30vh; }
+.cab-head { display: flex; justify-content: space-between; align-items: center; }
+.cab-icon { color: var(--muted); text-decoration: none; font-size: 20px; padding: 4px 8px; }
+.cab-warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-title); border-radius: 10px; padding: 10px 12px; }
+.cab-card { display: block; color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 10px 0; }
+.cab-card-title { font-weight: 700; margin-bottom: 4px; }
+.cab-chips { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cab-chip { font-size: 13px; border-radius: 8px; padding: 3px 8px; border: 1px solid var(--border); }
+.cab-chip-ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+.cab-chip-expiring, .cab-chip-no_date { color: var(--warn-title); background: var(--warn-bg); border-color: var(--warn-border); }
+.cab-chip-expired, .cab-chip-missing { color: var(--live-text); }
+.cab-tabs { display: flex; gap: 6px; margin: 8px 0 12px; }
+.cab-tabs button { flex: 1; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font: inherit; }
+.cab-tabs button.active { background: var(--chip-active-bg); color: var(--chip-active-text); }
+.cab-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
+.cab-cancelled span:first-child { text-decoration: line-through; }
+.cab-subtitle { font-size: 15px; margin: 20px 0 6px; }
+.cab-consent-text { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; max-height: 45vh; overflow: auto; font-size: 14px; }
+.cab-check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+.cab-button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; }
+.cab-button:disabled { opacity: 0.5; }
+.cab-button-danger { background: transparent; color: var(--live-text); border: 1px solid var(--border); }
+.cab-error { color: var(--live-text); }

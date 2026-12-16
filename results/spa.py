@@ -2,6 +2,7 @@
 
 Файлы приложения (JS, CSS, шрифты) раздаёт прокси по /static/live/ с долгим кэшем — имена с хешем.
 Здесь отдаётся только index.html для любого пути внутри /live/: без кэша, чтобы новая сборка была видна сразу.
+Кабинет (BL-37) — вторая страница той же сборки: cabinet.html для любого пути внутри /cabinet/.
 """
 
 from pathlib import Path
@@ -15,8 +16,8 @@ from django.views.decorators.http import require_GET
 _cache: dict[Path, tuple[float, bytes]] = {}
 
 
-def _index_html() -> bytes | None:
-    path = Path(settings.LIVE_FRONTEND_DIR) / "index.html"
+def _page_html(name: str) -> bytes | None:
+    path = Path(settings.LIVE_FRONTEND_DIR) / name
     try:
         mtime = path.stat().st_mtime
     except OSError:
@@ -48,7 +49,18 @@ def _with_config(content: bytes) -> bytes:
 @require_GET
 @never_cache
 def live_shell(request):
-    content = _index_html()
+    content = _page_html("index.html")
     if content is None:
         return HttpResponse("Приложение трансляции не собрано.", status=503, content_type="text/plain; charset=utf-8")
     return HttpResponse(_with_config(content), content_type="text/html; charset=utf-8")
+
+
+@require_GET
+@never_cache
+def cabinet_shell(request):
+    content = _page_html("cabinet.html")
+    if content is None:
+        return HttpResponse("Кабинет не собран.", status=503, content_type="text/plain; charset=utf-8")
+    response = HttpResponse(content, content_type="text/html; charset=utf-8")
+    response["Referrer-Policy"] = "no-referrer"
+    return response

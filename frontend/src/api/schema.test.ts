@@ -20,3 +20,13 @@ describe("OpenAPI-типы", () => {
     expect(body(committed), "npm run gen:api").toBe(body(generated));
   });
 });
+
+describe("OpenAPI-типы Кабинета", () => {
+  it("cabinet-schema.d.ts сгенерирован из docs/api/cabinet-v1.openapi.yaml", async () => {
+    const schema = resolve(process.cwd(), "../docs/api/cabinet-v1.openapi.yaml");
+    const types = resolve(process.cwd(), "src/api/cabinet-schema.d.ts");
+    const generated = astToString(await openapiTS(readFileSync(schema, "utf-8")));
+    const body = (text: string) => text.replace(/^\/\*\*[\s\S]*?\*\/\s*/, "").trim();
+    expect(body(readFileSync(types, "utf-8")), "npm run gen:api:cabinet").toBe(body(generated));
+  });
+});
