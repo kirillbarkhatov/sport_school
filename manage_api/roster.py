@@ -174,6 +174,8 @@ def representatives(athlete) -> list[dict]:
 
     members = (
         FamilyMember.objects.filter(family__athlete_profiles__athlete=athlete, relation__in=REPRESENTATIVE_RELATIONS)
+        # человека удалили или объединили (SET_NULL) — без имени показывать нечего
+        .exclude(person=None)
         .select_related("person")
         .distinct()
     )
