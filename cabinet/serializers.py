@@ -102,6 +102,7 @@ class AthleteDetailSerializer(AthleteCardSerializer):
     club = serializers.CharField(help_text="Клуб сейчас, «Без клуба» или пусто — не указан")
     former_clubs = serializers.ListField(child=serializers.CharField(), help_text="Бывшие клубы и сезоны")
     representatives = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")
+    photo_url = serializers.CharField(help_text="Фото по подписанной ссылке на час; пусто — фото нет")
 
 
 SUBMISSION_STATUSES = ["pending", "accepted", "rejected"]
@@ -123,18 +124,43 @@ class UploadTypeSerializer(serializers.Serializer):
     type = serializers.CharField()
     label = serializers.CharField()
     health = serializers.BooleanField(help_text="Сведения о здоровье: загрузка только с таким согласием")
+    dated = serializers.BooleanField(help_text="У документа есть срок «действует до»")
+
+
+class DocumentHistorySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    created_at = serializers.DateTimeField()
+    valid_until = serializers.DateField(allow_null=True)
+    has_file = serializers.BooleanField()
+    can_open = serializers.BooleanField()
+
+
+class DocumentCardSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    label = serializers.CharField()
+    status = serializers.ChoiceField(choices=DOC_STATUSES)
+    text = serializers.CharField(help_text="Статус словами")
+    valid_until = serializers.DateField(allow_null=True)
+    has_file = serializers.BooleanField()
+    paper_original = serializers.BooleanField(help_text="Бумажный оригинал у клуба")
+    link_id = serializers.IntegerField(allow_null=True, help_text="Действующий документ — для «Открыть»")
+    can_open = serializers.BooleanField(help_text="Есть файл; справка — с согласием на сведения о здоровье")
+    pending = serializers.BooleanField(help_text="Ваша загрузка этого типа ждёт проверки")
+    history = DocumentHistorySerializer(many=True, help_text="Прежние версии")
 
 
 class AthleteDocumentsSerializer(serializers.Serializer):
     documents = DocumentChipSerializer(many=True, help_text="Статусы и сроки документов сезона")
+    cards = DocumentCardSerializer(many=True, help_text="Карточка на тип документа (макет К3)")
     submissions = SubmissionSerializer(many=True, help_text="Только ваши загрузки (BL-44)")
     upload_types = UploadTypeSerializer(many=True)
     health_allowed = serializers.BooleanField(help_text="Есть согласие на сведения о здоровье")
 
 
 class SubmissionUploadSerializer(serializers.Serializer):
-    doc_type = serializers.CharField()
-    file = serializers.FileField(help_text="PDF или фото, до 20 МБ")
+    doc_type = serializers.CharField(help_text="Тип документа или athlete_photo — фото спортсмена")
+    file = serializers.FileField(help_text="PDF или фото, до 20 МБ; фото спортсмена — JPG или PNG до 10 МБ")
+    valid_until = serializers.DateField(required=False, allow_null=True, help_text="«Действует до», если известно")
 
 
 class FileLinkSerializer(serializers.Serializer):

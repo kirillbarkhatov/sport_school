@@ -56,6 +56,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/athletes/{athlete_id}/documents/{link_id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ссылка на действующий документ своего спортсмена (5 минут, с журналом) — BL-44, BL-53 */
+        post: operations["cabinet_athlete_document_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cabinet/v1/athletes/{athlete_id}/trainings/": {
         parameters: {
             query?: never;
@@ -208,10 +225,14 @@ export interface components {
             former_clubs: string[];
             /** @description Роли с доступом, без имён */
             representatives: string[];
+            /** @description Фото по подписанной ссылке на час; пусто — фото нет */
+            photo_url: string;
         };
         AthleteDocuments: {
             /** @description Статусы и сроки документов сезона */
             documents: components["schemas"]["DocumentChip"][];
+            /** @description Карточка на тип документа (макет К3) */
+            cards: components["schemas"]["DocumentCard"][];
             /** @description Только ваши загрузки (BL-44) */
             submissions: components["schemas"]["Submission"][];
             upload_types: components["schemas"]["UploadType"][];
@@ -253,6 +274,26 @@ export interface components {
             policy_url: string;
             sha256: string;
         };
+        DocumentCard: {
+            type: string;
+            label: string;
+            status: components["schemas"]["DocumentChipStatusEnum"];
+            /** @description Статус словами */
+            text: string;
+            /** Format: date */
+            valid_until: string | null;
+            has_file: boolean;
+            /** @description Бумажный оригинал у клуба */
+            paper_original: boolean;
+            /** @description Действующий документ — для «Открыть» */
+            link_id: number | null;
+            /** @description Есть файл; справка — с согласием на сведения о здоровье */
+            can_open: boolean;
+            /** @description Ваша загрузка этого типа ждёт проверки */
+            pending: boolean;
+            /** @description Прежние версии */
+            history: components["schemas"]["DocumentHistory"][];
+        };
         DocumentChip: {
             type: string;
             label: string;
@@ -269,6 +310,15 @@ export interface components {
          * @enum {string}
          */
         DocumentChipStatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
+        DocumentHistory: {
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            valid_until: string | null;
+            has_file: boolean;
+            can_open: boolean;
+        };
         Error: {
             detail: string;
         };
@@ -335,12 +385,18 @@ export interface components {
          */
         SubmissionStatusEnum: "pending" | "accepted" | "rejected";
         SubmissionUploadRequest: {
+            /** @description Тип документа или athlete_photo — фото спортсмена */
             doc_type: string;
             /**
              * Format: binary
-             * @description PDF или фото, до 20 МБ
+             * @description PDF или фото, до 20 МБ; фото спортсмена — JPG или PNG до 10 МБ
              */
             file: string;
+            /**
+             * Format: date
+             * @description «Действует до», если известно
+             */
+            valid_until?: string | null;
         };
         Training: {
             id: number;
@@ -357,6 +413,8 @@ export interface components {
             label: string;
             /** @description Сведения о здоровье: загрузка только с таким согласием */
             health: boolean;
+            /** @description У документа есть срок «действует до» */
+            dated: boolean;
         };
     };
     responses: never;
@@ -530,6 +588,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_athlete_document_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLink"];
                 };
             };
             /** @description Нет сессии или она истекла: войти заново по initData */

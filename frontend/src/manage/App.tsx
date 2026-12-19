@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { csrfToken, ManageApi, ManageApiError, type Me } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
 import { Ctx } from "./context";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { RosterPage } from "./Roster";
 import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
 import { AccessPage, ReviewPage } from "./Staff";

@@ -378,6 +378,8 @@ class ReviewPendingSerializer(serializers.Serializer):
     doc_type = serializers.CharField()
     label = serializers.CharField()
     dated = serializers.BooleanField()
+    photo = serializers.BooleanField(help_text="Фото спортсмена: принять — без типа и срока")
+    proposed_valid_until = serializers.DateField(allow_null=True, help_text="Срок по словам представителя")
     submitted_by = serializers.CharField()
     created_at = serializers.DateTimeField()
     current = serializers.CharField(help_text="Действующий документ этого типа словами")

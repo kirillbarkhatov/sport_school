@@ -3,7 +3,7 @@
  * роли ARIA — combobox и listbox. Поиск — по подписи и подсказке, без учёта регистра и «ё».
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 
 export type Option = { value: string; label: string; hint?: string };
 

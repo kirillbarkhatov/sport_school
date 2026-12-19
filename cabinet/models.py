@@ -10,6 +10,13 @@ from django.db import models
 from organizations.scoping import OrgOwned
 from school.models import Athlete, AthleteDocument, Document, DocumentType
 
+PHOTO = "athlete_photo"  # фото спортсмена на проверку (BL-54): не документ, после приёма — в карточку
+SUBMISSION_TYPES = [*DocumentType.choices, (PHOTO, "Фото спортсмена")]
+
+
+def submission_label(doc_type: str) -> str:
+    return dict(SUBMISSION_TYPES).get(doc_type, doc_type)
+
 
 class DocumentSubmission(OrgOwned):
     class Status(models.TextChoices):
@@ -19,7 +26,10 @@ class DocumentSubmission(OrgOwned):
 
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name="document_submissions")
     document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="submissions")
-    doc_type = models.CharField(max_length=50, choices=DocumentType.choices, verbose_name="Тип документа")
+    doc_type = models.CharField(max_length=50, choices=SUBMISSION_TYPES, verbose_name="Тип документа")
+    proposed_valid_until = models.DateField(
+        null=True, blank=True, verbose_name="Срок по словам представителя", help_text="Подсказка сотруднику (BL-53)"
+    )
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="document_submissions"
     )

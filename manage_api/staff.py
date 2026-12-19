@@ -10,7 +10,7 @@ from django.utils import timezone
 from access import services as access_services
 from access.views import STATUS_LABELS, build_rows, request_hints
 from cabinet import submissions
-from cabinet.models import DocumentSubmission
+from cabinet.models import PHOTO, DocumentSubmission, submission_label
 from organizations.models import AuditLog
 from school import document_status as ds
 from school.models import AthleteDocument, DocumentType
@@ -57,11 +57,15 @@ def review(organization) -> dict:
                 "athlete_id": item.athlete_id,
                 "athlete": _person_name(item.athlete.person),
                 "doc_type": item.doc_type,
-                "label": DocumentType(item.doc_type).label,
+                "label": submission_label(item.doc_type),
                 "dated": item.doc_type in ds.DATED,
+                "photo": item.doc_type == PHOTO,
+                "proposed_valid_until": item.proposed_valid_until,
                 "submitted_by": _actor(item.submitted_by),
                 "created_at": item.created_at,
-                "current": status_text(item.doc_type, current.get((item.athlete_id, item.doc_type)), today),
+                "current": ("фото в карточке есть" if item.athlete.person.photo else "фото нет")
+                if item.doc_type == PHOTO
+                else status_text(item.doc_type, current.get((item.athlete_id, item.doc_type)), today),
             }
             for item in pending
         ],
@@ -69,7 +73,7 @@ def review(organization) -> dict:
             {
                 "id": item.pk,
                 "athlete": _person_name(item.athlete.person),
-                "label": DocumentType(item.doc_type).label,
+                "label": submission_label(item.doc_type),
                 "status": item.status,
                 "reason": item.reject_reason or "",
                 "reviewed_at": item.reviewed_at,

@@ -30,7 +30,12 @@ def only_manage_api(endpoints, **kwargs):
 
 def generate() -> dict:
     from drf_spectacular.generators import SchemaGenerator
+    from drf_spectacular.plumbing import _load_enum_name_overrides
     from drf_spectacular.settings import patched_settings
 
     with patched_settings(SETTINGS):
-        return SchemaGenerator().get_schema(request=None, public=True)
+        _load_enum_name_overrides.cache_clear()  # переименования перечислений кэшируются между контрактами
+        try:
+            return SchemaGenerator().get_schema(request=None, public=True)
+        finally:
+            _load_enum_name_overrides.cache_clear()

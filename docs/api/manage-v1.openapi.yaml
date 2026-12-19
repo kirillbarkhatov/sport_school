@@ -2385,6 +2385,15 @@ components:
           type: string
         dated:
           type: boolean
+        photo:
+          type: boolean
+          description: 'Фото спортсмена: принять — без типа и срока'
+        proposed_valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Срок по словам представителя
         submitted_by:
           type: string
         created_at:
@@ -2402,6 +2411,8 @@ components:
       - doc_type
       - id
       - label
+      - photo
+      - proposed_valid_until
       - submitted_by
     ReviewRejectRequest:
       type: object

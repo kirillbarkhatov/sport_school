@@ -17,6 +17,21 @@ const review = {
       submitted_by: "Родитель Тест",
       created_at: "2026-12-18T10:00:00Z",
       current: "нет документа",
+      photo: false,
+      proposed_valid_until: null,
+    },
+    {
+      id: 6,
+      athlete_id: 1,
+      athlete: "Альфова Синтетик",
+      doc_type: "athlete_photo",
+      label: "Фото спортсмена",
+      dated: false,
+      submitted_by: "Родитель Тест",
+      created_at: "2026-12-18T11:00:00Z",
+      current: "фото нет",
+      photo: true,
+      proposed_valid_until: null,
     },
   ],
   decided: [],
@@ -76,7 +91,7 @@ describe("кабинет менеджера: проверка загрузок �
           : json({ detail: "Укажите срок действия." }, 400);
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Принять" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Принять" }))[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Принять документ" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Принять" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Укажите срок действия.");
@@ -89,11 +104,35 @@ describe("кабинет менеджера: проверка загрузок �
 
   it("отклонить с причиной", async () => {
     const calls = setup("/review", { "POST /review/4/reject/": () => json({ detail: "Документ отклонён" }) });
-    fireEvent.click(await screen.findByRole("button", { name: "Отклонить" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Отклонить" }))[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Отклонить документ" });
     fireEvent.click(within(dialog).getByLabelText("Не читается"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Отклонить" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/reject/"))?.body).toEqual({ reason: "unreadable" }));
+  });
+
+  it("фото (BL-54) принимается без типа и срока", async () => {
+    const calls = setup("/review", { "POST /review/6/accept/": () => json({ detail: "Фото принято" }) });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Принять" }))[1]!);
+    const dialog = await screen.findByRole("dialog", { name: "Принять фото" });
+    expect(within(dialog).queryByLabelText(/Действует до/)).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Принять" }));
+    expect(await screen.findByText("Фото принято")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/review/6/accept/"))).toBeTruthy();
+  });
+
+  it("срок, предложенный родителем (BL-53), подставлен в поле", async () => {
+    review.pending[0]!.proposed_valid_until = "2027-03-01" as unknown as null;
+    try {
+      const calls = setup("/review", { "POST /review/4/accept/": () => json({ detail: "Документ принят" }) });
+      fireEvent.click((await screen.findAllByRole("button", { name: "Принять" }))[0]!);
+      const dialog = await screen.findByRole("dialog", { name: "Принять документ" });
+      expect(within(dialog).getByText(/Срок указал родитель/)).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Принять" }));
+      await waitFor(() => expect(calls.filter((c) => c.method === "POST").at(-1)!.body).toEqual({ doc_type: "medical_certificate", valid_until: "2027-03-01" }));
+    } finally {
+      review.pending[0]!.proposed_valid_until = null;
+    }
   });
 
   it("приглашение показывает ссылку один раз; связать заявку", async () => {

@@ -4,7 +4,7 @@ import type { DocCell, Roster, RosterRow } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
 import { AthleteForm } from "./Dialogs";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { matches } from "./filters";
 import { Select } from "./Select";
 

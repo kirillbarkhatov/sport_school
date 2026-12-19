@@ -1,5 +1,5 @@
 /** Кабинет (BL-37): состояния К1, согласие, список и карточка спортсмена, токен только в памяти. */
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -143,13 +143,26 @@ describe("Кабинет", () => {
 });
 
 describe("Кабинет: документы (BL-38)", () => {
-  const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [] };
+  const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [], photo_url: "" };
+  const cards = [
+    {
+      type: "medical_certificate", label: "Медицинская справка", status: "expiring", text: "истекает 25.12.2026 — пора обновить",
+      valid_until: "2026-12-25", has_file: true, paper_original: false, link_id: 31, can_open: true, pending: false,
+      history: [{ id: 30, created_at: "2025-12-01T10:00:00Z", valid_until: "2025-12-20", has_file: true, can_open: true }],
+    },
+    {
+      type: "insurance", label: "Страховка", status: "no_date", text: "срок не указан — уточняем у клуба",
+      valid_until: null, has_file: false, paper_original: true, link_id: 40, can_open: false, pending: false, history: [],
+    },
+  ];
   const docs = (health: boolean, submissions: unknown[] = []) => ({
     documents: card.documents,
+    cards,
     submissions,
     upload_types: [
-      { type: "medical_certificate", label: "Медицинская справка", health: true },
-      { type: "insurance", label: "Страховка", health: false },
+      { type: "medical_certificate", label: "Медицинская справка", health: true, dated: true },
+      { type: "insurance", label: "Страховка", health: false, dated: true },
+      { type: "passport", label: "Паспорт", health: false, dated: false },
     ],
     health_allowed: health,
   });
@@ -176,8 +189,12 @@ describe("Кабинет: документы (BL-38)", () => {
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
-    await userEvent.selectOptions(await screen.findByLabelText("Тип документа"), "insurance");
+    await userEvent.click(await screen.findByRole("button", { name: "Загрузить документ" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Страховка" }));
     await userEvent.upload(screen.getByLabelText("Файл документа"), new File(["%PDF"], "scan.pdf", { type: "application/pdf" }));
+    // срок обязателен к выбору: дата или «не знаю»
+    expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Не знаю/ }));
     await userEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
     expect(await screen.findByText(/отправлен на проверку/)).toBeInTheDocument();
     expect(await screen.findByTestId("submission-5")).toHaveTextContent("на проверке");
@@ -188,15 +205,17 @@ describe("Кабинет: документы (BL-38)", () => {
     const form = post.init!.body as FormData;
     expect(form.get("doc_type")).toBe("insurance");
     expect((form.get("file") as File).name).toBe("scan.pdf");
+    expect(form.get("valid_until")).toBeNull();
   });
 
   it("справка без согласия на здоровье — подсказка и кнопка недоступна", async () => {
     const { impl } = base({ "GET /athletes/7/documents/": () => ({ status: 200, body: docs(false) }) });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
-    await userEvent.selectOptions(await screen.findByLabelText("Тип документа"), "medical_certificate");
-    await userEvent.upload(screen.getByLabelText("Файл документа"), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Загрузить документ" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Медицинская справка" }));
     expect(screen.getByText(/согласие на сведения о здоровье/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Файл документа")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeDisabled();
   });
 
@@ -210,8 +229,73 @@ describe("Кабинет: документы (BL-38)", () => {
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
     expect(await screen.findByTestId("submission-9")).toHaveTextContent("не принят: Не читается");
-    await userEvent.click(screen.getByRole("button", { name: "Открыть" }));
+    await userEvent.click(within(screen.getByTestId("submission-9")).getByRole("button", { name: "Открыть" }));
     await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/\/api\/cabinet\/v1\/files\/abc\/$/), "_blank", "noopener,noreferrer"));
     opened.mockRestore();
+  });
+
+  it("карточки (BL-53): статус словами, «есть у клуба», «Открыть» действующий и прежнюю версию", async () => {
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    const { impl, calls } = base({
+      "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true) }),
+      "POST /athletes/7/documents/31/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/a/", expires_in: 300 } }),
+      "POST /athletes/7/documents/30/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/b/", expires_in: 300 } }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
+    const med = await screen.findByTestId("card-medical_certificate");
+    const ins = screen.getByTestId("card-insurance");
+    expect(med).toHaveTextContent("истекает 25.12.2026 — пора обновить");
+    expect(ins).toHaveTextContent("срок не указан — уточняем у клуба");
+    expect(ins).toHaveTextContent("есть у клуба");
+    expect(document.body.textContent).not.toMatch(/[?⚙⚠✕✓]/);
+    expect(within(ins).queryByRole("button", { name: /Открыть/ })).not.toBeInTheDocument();
+    expect(within(ins).getByRole("button", { name: /Загрузить/ })).toBeInTheDocument();
+    expect(within(med).getByRole("button", { name: /Заменить/ })).toBeInTheDocument();
+    await userEvent.click(within(med).getByRole("button", { name: "Открыть" }));
+    await userEvent.click(within(med).getByText(/Прежние версии/));
+    await userEvent.click(within(med).getByRole("button", { name: "Открыть версию от 01.12.2025" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(2));
+    expect(calls.map((c) => c.url)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/documents\/31\/link\/$/), expect.stringMatching(/documents\/30\/link\/$/)]),
+    );
+    opened.mockRestore();
+  });
+
+  it("«Заменить» сразу открывает загрузку нужного типа, срок уходит в форме", async () => {
+    const { impl, calls } = base({
+      "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true) }),
+      "POST /athletes/7/documents/": () => ({ status: 201, body: {} }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
+    await userEvent.click(within(await screen.findByTestId("card-medical_certificate")).getByRole("button", { name: /Заменить/ }));
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText("Снять камерой"), new File(["x"], "photo.jpg", { type: "image/jpeg" }));
+    fireEvent.change(screen.getByLabelText(/Действует до/), { target: { value: "2027-12-01" } });
+    await userEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+    expect(await screen.findByText(/отправлен на проверку/)).toBeInTheDocument();
+    const form = calls.find((c) => c.init?.method === "POST" && c.url.endsWith("/athletes/7/documents/"))!.init!.body as FormData;
+    expect(form.get("doc_type")).toBe("medical_certificate");
+    expect(form.get("valid_until")).toBe("2027-12-01");
+  });
+
+  it("фото (BL-54): показ по ссылке и загрузка на проверку как athlete_photo", async () => {
+    const { impl, calls } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /athletes/7/": () => ({ status: 200, body: { ...detail, photo_url: "/api/cabinet/v1/files/photo/p/" } }),
+      "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
+      "POST /athletes/7/documents/": () => ({ status: 201, body: {} }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    expect(await screen.findByRole("img", { name: "Фото спортсмена" })).toHaveAttribute("src", "/api/cabinet/v1/files/photo/p/");
+    await userEvent.click(screen.getByRole("button", { name: /Заменить фото/ }));
+    await userEvent.upload(screen.getByLabelText("Файл документа"), new File(["x"], "me.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+    expect(await screen.findByText(/Фото отправлено на проверку/)).toBeInTheDocument();
+    const form = calls.find((c) => c.init?.method === "POST" && c.url.endsWith("/athletes/7/documents/"))!.init!.body as FormData;
+    expect(form.get("doc_type")).toBe("athlete_photo");
+    expect(form.get("valid_until")).toBeNull();
   });
 });

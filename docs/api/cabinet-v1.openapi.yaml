@@ -162,6 +162,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/athletes/{athlete_id}/documents/{link_id}/link/:
+    post:
+      operationId: cabinet_athlete_document_link
+      summary: Ссылка на действующий документ своего спортсмена (5 минут, с журналом)
+        — BL-44, BL-53
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: link_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileLink'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
   /api/cabinet/v1/athletes/{athlete_id}/trainings/:
     get:
       operationId: cabinet_athlete_trainings
@@ -463,6 +508,9 @@ components:
           items:
             type: string
           description: Роли с доступом, без имён
+        photo_url:
+          type: string
+          description: Фото по подписанной ссылке на час; пусто — фото нет
       required:
       - age
       - club
@@ -476,6 +524,7 @@ components:
       - id
       - name
       - next_training
+      - photo_url
       - rank
       - representatives
       - surname
@@ -487,6 +536,11 @@ components:
           items:
             $ref: '#/components/schemas/DocumentChip'
           description: Статусы и сроки документов сезона
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentCard'
+          description: Карточка на тип документа (макет К3)
         submissions:
           type: array
           items:
@@ -500,6 +554,7 @@ components:
           type: boolean
           description: Есть согласие на сведения о здоровье
       required:
+      - cards
       - documents
       - health_allowed
       - submissions
@@ -584,6 +639,56 @@ components:
       - sha256
       - title
       - version
+    DocumentCard:
+      type: object
+      properties:
+        type:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/DocumentChipStatusEnum'
+        text:
+          type: string
+          description: Статус словами
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        has_file:
+          type: boolean
+        paper_original:
+          type: boolean
+          description: Бумажный оригинал у клуба
+        link_id:
+          type:
+          - integer
+          - 'null'
+          description: Действующий документ — для «Открыть»
+        can_open:
+          type: boolean
+          description: Есть файл; справка — с согласием на сведения о здоровье
+        pending:
+          type: boolean
+          description: Ваша загрузка этого типа ждёт проверки
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentHistory'
+          description: Прежние версии
+      required:
+      - can_open
+      - has_file
+      - history
+      - label
+      - link_id
+      - paper_original
+      - pending
+      - status
+      - text
+      - type
+      - valid_until
     DocumentChip:
       type: object
       properties:
@@ -620,6 +725,29 @@ components:
         * `missing` - missing
 
         * `no_date` - no_date'
+    DocumentHistory:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        has_file:
+          type: boolean
+        can_open:
+          type: boolean
+      required:
+      - can_open
+      - created_at
+      - has_file
+      - id
+      - valid_until
     Error:
       type: object
       properties:
@@ -772,10 +900,18 @@ components:
         doc_type:
           type: string
           minLength: 1
+          description: Тип документа или athlete_photo — фото спортсмена
         file:
           type: string
           format: binary
-          description: PDF или фото, до 20 МБ
+          description: PDF или фото, до 20 МБ; фото спортсмена — JPG или PNG до 10
+            МБ
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: «Действует до», если известно
       required:
       - doc_type
       - file
@@ -815,7 +951,11 @@ components:
         health:
           type: boolean
           description: 'Сведения о здоровье: загрузка только с таким согласием'
+        dated:
+          type: boolean
+          description: У документа есть срок «действует до»
       required:
+      - dated
       - health
       - label
       - type

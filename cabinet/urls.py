@@ -17,5 +17,12 @@ urlpatterns = [
     path("athletes/<int:athlete_id>/trainings/", views.AthleteTrainingsView.as_view(), name="athlete-trainings"),
     path("athletes/<int:athlete_id>/documents/", views.AthleteDocumentsView.as_view(), name="athlete-documents"),
     path("submissions/<int:submission_id>/link/", views.SubmissionFileLinkView.as_view(), name="submission-link"),
+    path(
+        "athletes/<int:athlete_id>/documents/<int:link_id>/link/",
+        views.AthleteDocumentLinkView.as_view(),
+        name="athlete-document-link",
+    ),
+    path("files/doc/<str:token>/", views.AthleteDocumentFileView.as_view(), name="document-file"),
+    path("files/photo/<str:token>/", views.AthletePhotoView.as_view(), name="athlete-photo"),
     path("files/<str:token>/", views.SubmissionFileView.as_view(), name="submission-file"),
 ]

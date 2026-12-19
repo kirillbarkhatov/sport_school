@@ -1043,6 +1043,13 @@ export interface components {
             doc_type: string;
             label: string;
             dated: boolean;
+            /** @description Фото спортсмена: принять — без типа и срока */
+            photo: boolean;
+            /**
+             * Format: date
+             * @description Срок по словам представителя
+             */
+            proposed_valid_until: string | null;
             submitted_by: string;
             /** Format: date-time */
             created_at: string;

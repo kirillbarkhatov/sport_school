@@ -28,10 +28,11 @@ from organizations.auth import user_by_telegram
 from organizations.context import organization_context
 from organizations.models import Organization
 from results.live_api.telegram_auth import InitDataError, verify_init_data
-from school.models import Athlete, DocumentType
+from school import document_status as ds
+from school.models import Athlete, AthleteDocument, DocumentType
 
 from . import access, builders, session, submissions
-from .models import DocumentSubmission
+from .models import PHOTO, DocumentSubmission, submission_label
 from .serializers import (
     AthleteCardSerializer,
     AthleteDetailSerializer,
@@ -288,9 +289,13 @@ class AthleteDetailView(AthleteMixin, CabinetView):
     def get(self, request, athlete_id: int):
         result = self.ready_access()
         athlete = self.athlete(result, athlete_id)
-        return Response(
-            AthleteDetailSerializer(builders.athlete_detail(athlete, organization=request.user.organization)).data
+        data = builders.athlete_detail(athlete, organization=request.user.organization)
+        data["photo_url"] = (
+            reverse("cabinet_api:athlete-photo", args=[submissions.photo_token(athlete, result.user)])
+            if athlete.person.photo
+            else ""
         )
+        return Response(AthleteDetailSerializer(data).data)
 
 
 class AthleteTrainingsView(AthleteMixin, CabinetView):
@@ -312,7 +317,7 @@ def _submission_data(item, scope) -> dict:
     return {
         "id": item.pk,
         "type": item.doc_type,
-        "label": item.get_doc_type_display(),
+        "label": submission_label(item.doc_type),
         "status": item.status,
         "reject_reason": item.reject_reason,
         "created_at": item.created_at,
@@ -326,17 +331,23 @@ class AthleteDocumentsView(AthleteMixin, CabinetView):
     parser_classes = [MultiPartParser, FormParser]
 
     def _payload(self, result, athlete) -> dict:
+        health = bool(result.scope and result.scope.health_files)
         items = (
             DocumentSubmission.objects.filter(athlete=athlete, submitted_by=result.user)
             .select_related("athlete_document")
             .order_by("-created_at")[:50]
         )
-        health = bool(result.scope and result.scope.health_files)
         return {
             "documents": builders.document_chips(athlete, timezone.localdate()),
+            "cards": builders.document_cards(athlete, timezone.localdate(), user=result.user, health_files=health),
             "submissions": [_submission_data(item, result.scope) for item in items],
             "upload_types": [
-                {"type": t, "label": DocumentType(t).label, "health": t in submissions.HEALTH_TYPES}
+                {
+                    "type": t,
+                    "label": DocumentType(t).label,
+                    "health": t in submissions.HEALTH_TYPES,
+                    "dated": t in ds.DATED,
+                }
                 for t in submissions.SUBMIT_TYPES
             ],
             "health_allowed": health,
@@ -371,6 +382,8 @@ class AthleteDocumentsView(AthleteMixin, CabinetView):
         if not form.is_valid():
             return Response({"detail": "Выберите тип документа и файл."}, status=400)
         doc_type = form.validated_data["doc_type"]
+        if doc_type == PHOTO and not result.scope:
+            raise exceptions.PermissionDenied("Фото загружается после согласия.")
         if doc_type in submissions.HEALTH_TYPES and not (result.scope and result.scope.health_files):
             raise exceptions.PermissionDenied("Справку можно загрузить с согласием на сведения о здоровье (профиль).")
         try:
@@ -380,6 +393,7 @@ class AthleteDocumentsView(AthleteMixin, CabinetView):
                 doc_type=doc_type,
                 uploaded=form.validated_data["file"],
                 organization=request.user.organization,
+                proposed_valid_until=form.validated_data.get("valid_until"),
             )
         except submissions.SubmissionError as exc:
             return Response({"detail": str(exc)}, status=400)
@@ -448,3 +462,102 @@ class SubmissionFileView(APIView):
         response["Referrer-Policy"] = "no-referrer"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+def _private_file(fieldfile, name: str, content_type: str) -> FileResponse:
+    inline = content_type in {"application/pdf", "image/jpeg", "image/png"}
+    response = FileResponse(
+        fieldfile.open("rb"),
+        as_attachment=not inline,
+        filename=name,
+        content_type=content_type if inline else "application/octet-stream",
+    )
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+class AthleteDocumentLinkView(AthleteMixin, CabinetView):
+    @extend_schema(
+        operation_id="cabinet_athlete_document_link",
+        summary="Ссылка на действующий документ своего спортсмена (5 минут, с журналом) — BL-44, BL-53",
+        request=None,
+        responses={200: FileLinkSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def post(self, request, athlete_id: int, link_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        link = AthleteDocument.objects.filter(pk=link_id, athlete=athlete, document__isnull=False).first()
+        if link is None:
+            raise Http404
+        if link.doc_type in submissions.HEALTH_TYPES and not (result.scope and result.scope.health_files):
+            raise exceptions.PermissionDenied("Файл справки открывается с согласием на сведения о здоровье.")
+        audit(request.user.organization, result.user, "cabinet_athlete_document_view", "athlete_document", link.pk)
+        token = submissions.document_token(link.pk, result.user)
+        return Response(
+            {"url": reverse("cabinet_api:document-file", args=[token]), "expires_in": submissions.FILE_LINK_SECONDS}
+        )
+
+
+class _TokenFileView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes: list = []
+
+    def _access(self, request, user_id: int, athlete_id: int):
+        organization = _request_org(request)
+        if organization is None:
+            raise Http404
+        user = get_user_model().objects.filter(pk=user_id, is_active=True).first()
+        if user is None:
+            raise Http404
+        result = access.resolve(user, organization)
+        if not result.ready or athlete_id not in result.athlete_ids:
+            raise Http404
+        return organization, result
+
+
+@extend_schema(exclude=True)
+class AthleteDocumentFileView(_TokenFileView):
+    """Файл действующего документа: ссылка на 5 минут, доступ проверяется заново (как SubmissionFileView)."""
+
+    def get(self, request, token: str):
+        try:
+            link_id, user_id = submissions.read_document_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        organization = _request_org(request)
+        if organization is None:
+            raise Http404
+        with organization_context(organization):
+            link = AthleteDocument.objects.select_related("document").filter(pk=link_id).first()
+            if link is None or link.document_id is None:
+                raise Http404
+            _, result = self._access(request, user_id, link.athlete_id)
+            if link.doc_type in submissions.HEALTH_TYPES and not (result.scope and result.scope.health_files):
+                raise Http404
+            document = link.document
+            return _private_file(document.file, document.original_name or "document", document.mime_type or "")
+
+
+@extend_schema(exclude=True)
+class AthletePhotoView(_TokenFileView):
+    """Фото спортсмена по подписанной ссылке (час); новое фото — новая ссылка."""
+
+    def get(self, request, token: str):
+        try:
+            athlete_id, user_id, name = submissions.read_photo_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        organization = _request_org(request)
+        if organization is None:
+            raise Http404
+        with organization_context(organization):
+            self._access(request, user_id, athlete_id)
+            athlete = Athlete.objects.select_related("person").filter(pk=athlete_id).first()
+            if athlete is None or not athlete.person.photo or submissions.photo_key(athlete.person.photo.name) != name:
+                raise Http404
+            response = _private_file(athlete.person.photo, "photo.jpg", "image/jpeg")
+            response["Cache-Control"] = "private, max-age=3600"
+            return response
