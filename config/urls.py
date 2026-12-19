@@ -32,17 +32,19 @@ from api.views import (
 )
 from config.health import healthz
 from config.robots import favicon, robots_txt
-from results.spa import cabinet_shell, live_shell
+from results.spa import cabinet_shell, live_shell, manage_shell
 
 urlpatterns = [
     # Фронтенд трансляции (ADR-0001): любой путь внутри /live/ — оболочка SPA, маршруты решает клиент.
     re_path(r"^live/(?:.*)$", live_shell, name="live-app"),
     re_path(r"^cabinet/(?:.*)$", cabinet_shell, name="cabinet-app"),  # BL-37: Mini App «Кабинет»
+    re_path(r"^manage/(?:.*)$", manage_shell, name="manage-app"),  # BL-58: кабинет менеджера
     path("healthz/", healthz, name="healthz"),
     path("robots.txt", robots_txt, name="robots-txt"),
     path("favicon.ico", favicon, name="favicon"),
     path("api/live/v1/", include("results.live_api.urls", namespace="live_api")),
     path("api/cabinet/v1/", include("cabinet.urls", namespace="cabinet_api")),  # BL-37: Mini App «Кабинет»
+    path("api/manage/v1/", include("manage_api.urls", namespace="manage_api")),  # BL-58: кабинет менеджера
     path("admin/", admin.site.urls),
     path("", include("organizations.urls", namespace="organizations")),  # R3: /platform/, /org/, /join/
     path("access/", include("access.urls", namespace="access")),  # BL-35: доступ представителей
