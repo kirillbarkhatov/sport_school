@@ -145,3 +145,13 @@ def test_parent_and_coach_cannot_review(world):
         client = _client(_user(f"x-{role}@example.test", world.orgs["KS"], role))
         assert client.get(_url("review")).status_code == 403
         assert client.get(_url("access")).status_code == 403
+
+
+def test_athlete_card_skips_family_member_without_person(world, manager):
+    """Дефект 19.12: член семьи без человека (человек удалён или объединён, SET_NULL) ронял карточку спортсмена 500."""
+    parent, family = _family(world)
+    with organization_context(world.orgs["KS"]):
+        FamilyMember.objects.create(family=family, person=None, relation="father")
+    response = manager.get(reverse("manage_api:athlete", args=[world.data["KS"].athlete.pk]))
+    assert response.status_code == 200
+    assert [r["name"] for r in response.json()["representatives"]] == ["РодительKS Анна"]
