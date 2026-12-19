@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { NavLink, Route, Routes } from "react-router";
+import { NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { csrfToken, ManageApi, ManageApiError, type Me } from "./api";
+import { AthleteDrawer } from "./AthleteCard";
 import { Ctx } from "./context";
 import { Icon } from "./icons";
 import { RosterPage } from "./Roster";
+import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
 import { Select } from "./Select";
 
 type Theme = "auto" | "light" | "dark";
@@ -105,6 +107,12 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
         </div>
         <nav aria-label="Разделы">
           <NavLink to="/" end className={({ isActive }) => (isActive ? "on" : "")}><Icon name="users" />Состав</NavLink>
+          <NavLink to="/files" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="inbox" />Файлы без спортсмена</NavLink>
+          <NavLink to="/former" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="clock" />Бывшие</NavLink>
+          {me.features.roster_transfer && (
+            <NavLink to="/transfer" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="swap" />Перенос состава</NavLink>
+          )}
+          <NavLink to="/exports" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="dl" />Выгрузки</NavLink>
         </nav>
       </header>
       <main>
@@ -112,6 +120,11 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
         <Routes>
           <Route path="/" element={<RosterPage />} />
           <Route path="/athletes/:id" element={<RosterPage />} />
+          <Route path="/files" element={<FilesPage />} />
+          <Route path="/former" element={<FormerRoute />} />
+          <Route path="/former/athletes/:id" element={<FormerRoute />} />
+          <Route path="/transfer" element={<TransferPage />} />
+          <Route path="/exports" element={<ExportsPage />} />
           <Route path="*" element={<RosterPage />} />
         </Routes>
       </main>
@@ -132,6 +145,17 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
         </div>
       )}
     </Ctx.Provider>
+  );
+}
+
+function FormerRoute() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+  return (
+    <>
+      <FormerPage onOpen={(athleteId) => navigate(`/former/athletes/${athleteId}`)} />
+      {id && <AthleteDrawer key={id} athleteId={Number(id)} onClose={() => navigate("/former")} />}
+    </>
   );
 }
 

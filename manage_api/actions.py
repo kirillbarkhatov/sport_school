@@ -206,7 +206,6 @@ def upload_document(athlete: Athlete, data: dict, uploaded, *, organization, act
     paper = bool(data.get("paper_original"))
     if uploaded is None and not paper:
         raise ActionError("Приложите файл или отметьте «бумажный оригинал у клуба».")
-    valid_until = _date_or_none(data.get("valid_until")) if doc_type in ds.DATED else None
     document = None
     if uploaded is not None:
         kind = files.check_document(uploaded)
@@ -234,6 +233,18 @@ def upload_document(athlete: Athlete, data: dict, uploaded, *, organization, act
             document=document,
             defaults={"status": DocumentAIAnalysis.Status.SKIPPED, "error_message": "Загрузка менеджером: без AI"},
         )
+    return attach_document(
+        athlete, document, data, organization=organization, actor=actor, action="manage_document_upload"
+    )
+
+
+def attach_document(athlete: Athlete, document, data: dict, *, organization, actor, action: str) -> AthleteDocument:
+    """Сделать документ действующим документом спортсмена; прежний действующий того же типа — в историю."""
+    doc_type = data.get("doc_type")
+    if doc_type not in DocumentType.values:
+        raise ActionError("Укажите тип документа.")
+    paper = bool(data.get("paper_original"))
+    valid_until = _date_or_none(data.get("valid_until")) if doc_type in ds.DATED else None
     AthleteDocument.objects.filter(athlete=athlete, doc_type=doc_type, is_actual=True).update(is_actual=False)
     link = AthleteDocument.objects.filter(athlete=athlete, document=document).first() if document else None
     if link is None:
@@ -249,7 +260,7 @@ def upload_document(athlete: Athlete, data: dict, uploaded, *, organization, act
     audit(
         organization,
         actor,
-        "manage_document_upload",
+        action,
         "athlete_document",
         link.pk,
         **_actor_payload(athlete, doc_type=doc_type, file=document is not None),

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AthleteCard, AthleteWrite } from "./api";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { AthleteForm, DocumentDialog, MergeDialog, PeriodDialog, type DocTarget } from "./Dialogs";
-import { errorText } from "./hooks";
+import { errorText, openSigned } from "./hooks";
 import { Icon } from "./icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
@@ -91,20 +91,7 @@ export function AthleteDrawer({
     }
   };
 
-  const openDocument = async (linkId: number) => {
-    // окно открывается сразу (иначе браузер заблокирует), адрес — после выдачи ссылки
-    const win = window.open("", "_blank");
-    try {
-      const { url } = await api.documentLink(linkId);
-      if (win) {
-        win.opener = null;
-        win.location.href = url;
-      } else window.location.href = url;
-    } catch (e) {
-      win?.close();
-      toast(errorText(e));
-    }
-  };
+  const openDocument = (linkId: number) => openSigned(() => api.documentLink(linkId), toast);
 
   const deletePeriod = async (periodId: number) => {
     if (!card) return;

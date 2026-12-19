@@ -207,6 +207,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/exports/competitions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_competitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unbound_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/files/{document_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        delete: operations["delete_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/files/{document_id}/bind/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["bind_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/files/{document_id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["unbound_file_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/former/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["former_athletes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/former/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["close_former"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/me/": {
         parameters: {
             query?: never;
@@ -273,6 +389,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/transfer/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        get: operations["transfer"];
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["transfer_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -319,6 +453,9 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        AthleteIdsRequest: {
+            athlete_ids: number[];
+        };
         AthleteState: {
             surname?: string;
             name?: string;
@@ -345,6 +482,9 @@ export interface components {
             rank?: string;
             first_season?: string;
             group_ids?: number[];
+        };
+        Count: {
+            count: number;
         };
         DocCell: {
             type: string;
@@ -409,6 +549,14 @@ export interface components {
         Error: {
             detail: string;
         };
+        ExportCompetition: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date: string | null;
+            entries: number;
+            upcoming: boolean;
+        };
         Features: {
             /** @description Ссылка «Прежний интерфейс сайта» — только суперпользователю */
             legacy_site: boolean;
@@ -417,6 +565,34 @@ export interface components {
             roster_transfer: boolean;
             /** @description Удаление файлов включает владелец */
             file_delete: boolean;
+        };
+        FileBindRequest: {
+            athlete_id: number;
+            doc_type: string;
+            /** Format: date */
+            valid_until?: string | null;
+            /** Format: date */
+            issued_at?: string | null;
+            comment?: string;
+        };
+        FileHint: {
+            athlete_id: number;
+            athlete: string;
+            /** @description Догадка по имени файла; пусто — не ясно */
+            doc_type: string;
+        };
+        FormerAthlete: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            /** @description Сезон окончания последнего периода в клубе */
+            left: string;
+            groups: string[];
+            /** @description В карточке человека всё ещё указан клуб */
+            club_mark: boolean;
+            /** @description Остались группы или отметка клуба */
+            needs_close: boolean;
         };
         /**
          * @description * `male` - male
@@ -641,6 +817,25 @@ export interface components {
          * @enum {string}
          */
         StatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
+        Transfer: {
+            /** @description 1 сентября – 31 октября */
+            open: boolean;
+            ending_season: components["schemas"]["Season"];
+            rows: components["schemas"]["RosterRow"][];
+        };
+        UnboundFile: {
+            id: number;
+            name: string;
+            size: number;
+            mime_type: string;
+            /** Format: date-time */
+            created_at: string;
+            hint: components["schemas"]["FileHint"] | null;
+        };
+        UnboundList: {
+            total: number;
+            items: components["schemas"]["UnboundFile"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -1082,6 +1277,189 @@ export interface operations {
             };
         };
     };
+    export_competitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportCompetition"][];
+                };
+            };
+        };
+    };
+    unbound_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnboundList"];
+                };
+            };
+        };
+    };
+    delete_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Удаление включит владелец */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bind_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileBindRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FileBindRequest"];
+                "multipart/form-data": components["schemas"]["FileBindRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unbound_file_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    former_athletes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormerAthlete"][];
+                };
+            };
+        };
+    };
+    close_former: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AthleteIdsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AthleteIdsRequest"];
+                "multipart/form-data": components["schemas"]["AthleteIdsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Count"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1221,6 +1599,58 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
+            };
+        };
+    };
+    transfer_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AthleteIdsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AthleteIdsRequest"];
+                "multipart/form-data": components["schemas"]["AthleteIdsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Count"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
