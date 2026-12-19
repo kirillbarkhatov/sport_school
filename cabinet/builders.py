@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from access.services import REPRESENTATIVE_RELATIONS
 from organizations.models import Membership
-from school import document_status
+from school import clubs, document_status
 from school.models import Class, ClassEnrollment, FamilyMember
 
 TRAINING_DAYS = 14
@@ -24,6 +24,15 @@ def _age(born: dt.date | None, today: dt.date) -> int | None:
     if not born:
         return None
     return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+def _club_label(athlete) -> str:
+    """Клуб сейчас по истории клубов (BL-57); без истории — как раньше, по `Person.club`."""
+    current = clubs.current_club(athlete)
+    if current.state != clubs.UNKNOWN:
+        return current.label
+    person = athlete.person
+    return person.club.name if person.club_id else ""
 
 
 def short_name(person) -> str:
@@ -92,8 +101,11 @@ def athlete_detail(athlete, *, organization, today=None) -> dict:
         "gender": person.get_gender_display() if getattr(person, "gender", None) else "",
         "coaches": coaches,
         "rank": athlete.get_rank_display() if athlete.rank else "",
-        "level": athlete.get_level_display() if getattr(athlete, "level", None) else "",
-        "club": person.club.name if person.club_id else "",
+        "first_season": athlete.get_first_season_display()
+        if athlete.first_season and athlete.first_season != "unknown"
+        else "",
+        "club": _club_label(athlete),
+        "former_clubs": clubs.former_clubs(athlete),
         "representatives": representatives(athlete, organization),
     }
 

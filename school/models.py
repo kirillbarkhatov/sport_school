@@ -18,6 +18,7 @@ from .choices import (
     TrainingLocation,
 )
 from .competition_standards import discipline_label
+from .seasons import first_season_choices
 from .training_rules import apply_training_rules
 
 
@@ -141,20 +142,9 @@ class Person(OrgOwned):
 class Athlete(OrgOwned):
     """Модель «Спортсмен»"""
 
-    LEVEL_CHOICES = [
-        ("unknown", "Не указан"),
-        ("2015-2016", "2015/2016"),
-        ("2016-2017", "2016/2017"),
-        ("2017-2018", "2017/2018"),
-        ("2018-2019", "2018/2019"),
-        ("2019-2020", "2019/2020"),
-        ("2020-2021", "2020/2021"),
-        ("2021-2022", "2021/2022"),
-        ("2022-2023", "2022/2023"),
-        ("2023-2024", "2023/2024"),
-        ("2024-2025", "2024/2025"),
-        ("2025-2026", "2025/2026"),
-    ]
+    # BL-57: «Первый сезон» вместо «уровня подготовки»; варианты строятся от текущего сезона назад.
+    # Список оставлен для совместимости (бот, старые формы): первый элемент — «Не указан».
+    LEVEL_CHOICES = [("unknown", "Не указан")]
 
     RANK_CHOICES = [
         ("БР", "БР"),
@@ -170,10 +160,13 @@ class Athlete(OrgOwned):
     ]
 
     person = models.OneToOneField(Person, on_delete=models.CASCADE, verbose_name="Человек")
-    level = models.CharField(
+    first_season = models.CharField(
         max_length=50,
-        choices=LEVEL_CHOICES,
-        verbose_name="Уровень подготовки (Первый сезон)",
+        choices=first_season_choices,
+        blank=True,
+        default="unknown",
+        db_column="level",
+        verbose_name="Первый сезон",
     )
     rank = models.CharField(
         max_length=50,
@@ -186,7 +179,7 @@ class Athlete(OrgOwned):
     comment = models.TextField(blank=True, null=True, verbose_name="Комментарий")
 
     def __str__(self):
-        return f"{self.person.surname} {self.person.name} - {self.level}"
+        return f"{self.person.surname} {self.person.name}"
 
     class Meta:
         verbose_name = "Спортсмен"
@@ -849,10 +842,20 @@ class AthleteDocument(OrgOwned):
     document = models.ForeignKey(
         Document,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="athlete_links",
         verbose_name="Документ",
+        help_text="Пусто — бумажный оригинал у клуба, файла нет (BL-57)",
     )
     doc_type = models.CharField(max_length=50, choices=DocumentType.choices, verbose_name="Тип документа")
+    paper_original = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Бумажный оригинал у клуба",
+        help_text="Оригинал хранится в клубе; файла может не быть",
+    )
+    comment = models.CharField(max_length=500, blank=True, default="", db_default="", verbose_name="Комментарий")
     issued_at = models.DateField(blank=True, null=True, verbose_name="Дата выдачи")
     valid_until = models.DateField(blank=True, null=True, verbose_name="Действителен до")
     is_actual = models.BooleanField(default=False, verbose_name="Актуальный документ")
@@ -1095,6 +1098,88 @@ class Club(models.Model):
     class Meta:
         verbose_name = "Клуб"
         verbose_name_plural = "Клубы"
+
+
+class ClubMembership(OrgOwned):
+    """Период спортсмена в клубе (BL-57). Клуб пусто — период «без клуба».
+
+    Открытый период — нет ни сезона, ни даты окончания; он и есть текущий клуб. Не больше одного открытого
+    периода на спортсмена. Сезоны — строки `2026-2027`; если известны даты, сезон выводится из них.
+    """
+
+    class Source(models.TextChoices):
+        MANAGER = "manager", "Менеджер"
+        REPRESENTATIVE = "representative", "Представитель"
+        IMPORT = "import", "Импорт"
+        PROTOCOL = "protocol", "Протокол"
+
+    athlete = models.ForeignKey(
+        Athlete, on_delete=models.CASCADE, related_name="club_memberships", verbose_name="Спортсмен"
+    )
+    club = models.ForeignKey(
+        Club,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="memberships",
+        verbose_name="Клуб",
+        help_text="Пусто — без клуба",
+    )
+    season_from = models.CharField(max_length=9, blank=True, default="", verbose_name="Сезон начала")
+    season_to = models.CharField(max_length=9, blank=True, default="", verbose_name="Сезон окончания")
+    date_from = models.DateField(null=True, blank=True, verbose_name="Дата начала")
+    date_to = models.DateField(null=True, blank=True, verbose_name="Дата окончания")
+    source = models.CharField(max_length=16, choices=Source.choices, default=Source.MANAGER, verbose_name="Источник")
+    confirmed = models.BooleanField(default=True, verbose_name="Подтверждено")
+    note = models.CharField(max_length=500, blank=True, default="", verbose_name="Комментарий")
+    created_by = models.ForeignKey(
+        "users.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Кто внёс"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Внесено")
+
+    @property
+    def is_open(self) -> bool:
+        return not self.season_to and self.date_to is None
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        from .seasons import parse
+
+        errors = {}
+        for name in ("season_from", "season_to"):
+            value = getattr(self, name)
+            if value and parse(value) is None:
+                errors[name] = "Сезон в виде 2026-2027"
+        if self.date_from and self.date_to and self.date_to < self.date_from:
+            errors["date_to"] = "Окончание раньше начала"
+        if self.season_from and self.season_to and not errors and self.season_to < self.season_from:
+            errors["season_to"] = "Окончание раньше начала"
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        club = self.club.name if self.club_id else "Без клуба"
+        return f"{club}: {self.season_from or '…'} — {self.season_to or '…'}"
+
+    class Meta:
+        verbose_name = "Период в клубе"
+        verbose_name_plural = "Периоды в клубах"
+        ordering = ["athlete", "-date_from", "-season_from", "-pk"]
+        indexes = [models.Index(fields=["club", "season_to"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["athlete"],
+                condition=models.Q(season_to="", date_to__isnull=True),
+                name="uniq_open_club_membership_per_athlete",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(date_from__isnull=True)
+                | models.Q(date_to__isnull=True)
+                | models.Q(date_to__gte=models.F("date_from")),
+                name="club_membership_dates_ordered",
+            ),
+        ]
 
 
 class Family(OrgOwned):

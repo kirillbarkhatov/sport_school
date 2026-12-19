@@ -201,8 +201,11 @@ export interface components {
             gender: string;
             coaches: string[];
             rank: string;
-            level: string;
+            first_season: string;
+            /** @description Клуб сейчас, «Без клуба» или пусто — не указан */
             club: string;
+            /** @description Бывшие клубы и сезоны */
+            former_clubs: string[];
             /** @description Роли с доступом, без имён */
             representatives: string[];
         };

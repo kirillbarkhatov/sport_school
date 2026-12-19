@@ -331,7 +331,7 @@ async def register(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
     athlete, _ = await sync_to_async(Athlete.objects.get_or_create)(
         person=person,
-        defaults={"level": Athlete.LEVEL_CHOICES[0][0]},
+        defaults={"first_season": "unknown"},
     )
     class_instance = await sync_to_async(Class.objects.get)(pk=class_id)
     await sync_to_async(ClassEnrollment.objects.get_or_create)(athlete=athlete, class_instance=class_instance)

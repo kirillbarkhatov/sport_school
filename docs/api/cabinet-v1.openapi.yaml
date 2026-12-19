@@ -448,10 +448,16 @@ components:
             type: string
         rank:
           type: string
-        level:
+        first_season:
           type: string
         club:
           type: string
+          description: Клуб сейчас, «Без клуба» или пусто — не указан
+        former_clubs:
+          type: array
+          items:
+            type: string
+          description: Бывшие клубы и сезоны
         representatives:
           type: array
           items:
@@ -463,10 +469,11 @@ components:
       - coaches
       - date_of_birth
       - documents
+      - first_season
+      - former_clubs
       - gender
       - groups
       - id
-      - level
       - name
       - next_training
       - rank

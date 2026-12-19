@@ -826,6 +826,6 @@ def create_athlete_from_analysis(*, document: Document, gender: str) -> Athlete:
     )
     athlete = Athlete.objects.create(
         person=person,
-        level="unknown",
+        first_season="unknown",
     )
     return athlete

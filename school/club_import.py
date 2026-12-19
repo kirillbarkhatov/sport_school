@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import re
+import unicodedata
 import uuid
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -44,8 +45,14 @@ TYPE_RULES: list[tuple[str, re.Pattern]] = [
 
 
 def normalize(text: str) -> str:
-    text = text.lower().replace("ё", "е")
+    # NFC: имена файлов из macOS приходят в NFD («й» — «и» + кратка), сравнение без этого не совпадает (BL-51)
+    text = unicodedata.normalize("NFC", text or "").lower().replace("ё", "е")
     return re.sub(r"[_\-.,()\[\]]+", " ", text)
+
+
+def normalize_name(text: str | None) -> str:
+    """Фамилия или имя для сравнения: NFC, нижний регистр, «ё» = «е», без лишних пробелов."""
+    return " ".join(normalize(text or "").split())
 
 
 def detect_type(filename: str) -> str | None:

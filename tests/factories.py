@@ -22,7 +22,7 @@ class AthleteFactory(factory.django.DjangoModelFactory):
         model = Athlete
 
     person = factory.SubFactory(PersonFactory)
-    level = "unknown"
+    first_season = "unknown"
 
 
 class FamilyFactory(factory.django.DjangoModelFactory):
@@ -67,3 +67,23 @@ class NotificationFactory(factory.django.DjangoModelFactory):
 
     title = "Тест"
     message = "Текст уведомления"
+
+
+def org_club(organization):
+    """Карточка клуба организации (у ksclub её создаёт миграция данных не всегда — в тестах заводим сами)."""
+    from school.models import Club
+
+    club = Club.objects.filter(organization=organization).first()
+    if club is None:
+        club = Club.objects.create(name=f"Клуб {organization.slug}", organization=organization)
+    return club
+
+
+def make_member(athlete, organization=None, **kwargs):
+    """Открытый период спортсмена в клубе организации (BL-57) — условие доступа к Кабинету."""
+    from school.models import ClubMembership
+
+    organization = organization or athlete.organization
+    return ClubMembership.objects.create(
+        athlete=athlete, club=org_club(organization), organization=organization, **kwargs
+    )

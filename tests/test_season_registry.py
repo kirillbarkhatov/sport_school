@@ -31,7 +31,8 @@ def _doc(athlete, doc_type, valid_until=None, *, actual=True):
 
 def _athlete(surname, group=None):
     athlete = Athlete.objects.create(
-        person=Person.objects.create(surname=surname, name="Тест", date_of_birth=date(2015, 3, 1)), level="unknown"
+        person=Person.objects.create(surname=surname, name="Тест", date_of_birth=date(2015, 3, 1)),
+        first_season="unknown",
     )
     if group:
         group.athletes.add(athlete)

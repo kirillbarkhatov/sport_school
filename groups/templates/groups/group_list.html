@@ -89,8 +89,8 @@
                                                 {% endif %}
                                             </div>
                                             <div class="small text-muted">
-                                                {% if athlete.level %}
-                                                    Сезон: {{ athlete.level }}
+                                                {% if athlete.first_season %}
+                                                    Первый сезон: {{ athlete.get_first_season_display }}
                                                 {% endif %}
                                                 {% if athlete.rank %}
                                                     · Разряд: {{ athlete.rank }}
@@ -141,7 +141,7 @@
                                         {% else %}
                                             Спортсмен #{{ athlete.pk }}
                                         {% endif %}
-                                        {% if athlete.level %} · {{ athlete.level }}{% endif %}
+                                        {% if athlete.first_season %} · {{ athlete.get_first_season_display }}{% endif %}
                                     </option>
                                     {% endwith %}
                                 {% endfor %}

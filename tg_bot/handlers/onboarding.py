@@ -264,7 +264,7 @@ def _resolve_parent_person(
             gender=athlete_gender,
             date_of_birth=athlete_birth_date,
         )
-        Athlete.objects.create(person=athlete_person, level="unknown")
+        Athlete.objects.create(person=athlete_person, first_season="unknown")
         parent_person = Person.objects.create(
             surname=user_surname,
             name=user_name,
@@ -337,7 +337,7 @@ async def _finalize_athlete_onboarding(
         )
         athlete, created = Athlete.objects.get_or_create(
             person=person,
-            defaults={"level": "unknown", "rank": data.get("athlete_rank") or ""},
+            defaults={"first_season": "unknown", "rank": data.get("athlete_rank") or ""},
         )
         if not created and data.get("athlete_rank") and not athlete.rank:
             athlete.rank = data["athlete_rank"]

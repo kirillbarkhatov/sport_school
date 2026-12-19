@@ -36,7 +36,7 @@ def _serialize_enrollments(class_instance: Class) -> tuple[list[dict], dict[int,
             athletes[athlete.id] = {
                 "id": athlete.id,
                 "full_name": _format_full_name(person),
-                "level": athlete.level,
+                "level": athlete.first_season,
                 "rank": athlete.rank,
                 "comment": athlete.comment,
                 "groups": [

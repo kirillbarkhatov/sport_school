@@ -73,7 +73,7 @@ class HorizontalFormMixin:
 class AthleteForm(StyleFormMixin, forms.ModelForm):
     class Meta:
         model = Athlete
-        fields = ["level", "rank", "medical_certificate", "comment"]
+        fields = ["first_season", "rank", "medical_certificate", "comment"]
 
 
 class AthleteCompactForm(StyleFormMixin, forms.ModelForm):
@@ -81,10 +81,10 @@ class AthleteCompactForm(StyleFormMixin, forms.ModelForm):
 
     class Meta:
         model = Athlete
-        fields = ["rank", "level"]
+        fields = ["rank", "first_season"]
         widgets = {
             "rank": forms.Select(attrs={"class": "form-select"}),
-            "level": forms.Select(attrs={"class": "form-select"}),
+            "first_season": forms.Select(attrs={"class": "form-select"}),
         }
 
     def __init__(self, *args, group_qs=None, **kwargs):

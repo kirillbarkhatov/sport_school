@@ -253,8 +253,9 @@ export function AthleteScreen() {
           <Row label="Группа" value={a.groups.join(", ")} />
           <Row label="Тренер" value={a.coaches.join(", ")} />
           <Row label="Разряд" value={a.rank} />
-          <Row label="Уровень" value={a.level} />
-          <Row label="Клуб" value={a.club} />
+          <Row label="Первый сезон" value={a.first_season} />
+          <Row label="Клуб" value={a.club || "Клуб не указан"} />
+          {a.former_clubs.length > 0 && <Row label="Бывшие клубы" value={a.former_clubs.join(", ")} />}
           <Row label="Представители" value={a.representatives.join(", ")} />
         </section>
       )}

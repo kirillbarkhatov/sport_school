@@ -494,13 +494,13 @@ def test_link_entries_to_school_athletes(event):
     services.ingest_snapshot(event.pk, _sheets(), now=T0)
     anna = Athlete.objects.create(
         person=Person.objects.create(surname="Альфа", name="Анна", gender="female", date_of_birth="2014-03-01"),
-        level="unknown",
+        first_season="unknown",
     )
-    Athlete.objects.create(person=Person.objects.create(surname="Бета", name="Вера", gender="female"), level="unknown")
-    Athlete.objects.create(person=Person.objects.create(surname="Бета", name="Вера", gender="female"), level="unknown")
+    Athlete.objects.create(person=Person.objects.create(surname="Бета", name="Вера", gender="female"), first_season="unknown")
+    Athlete.objects.create(person=Person.objects.create(surname="Бета", name="Вера", gender="female"), first_season="unknown")
     Athlete.objects.create(  # однофамилица с другим годом рождения — не кандидат
         person=Person.objects.create(surname="Гамма", name="Галина", gender="female", date_of_birth="2010-01-01"),
-        level="unknown",
+        first_season="unknown",
     )
     report = link_event_entries(event)
     assert (report.linked, report.ambiguous) == (1, 1)

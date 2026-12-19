@@ -2,7 +2,7 @@ from django.apps import apps
 from django.contrib import admin
 from django.db import models as django_models
 
-from .models import Document, DocumentAIAnalysis
+from .models import ClubMembership, Document, DocumentAIAnalysis
 from .tasks import enqueue_documents_for_ai_analysis
 
 
@@ -160,4 +160,23 @@ def register_all_models(app_label: str, *, skip_model_names: set[str] | None = N
             continue
 
 
-register_all_models("school", skip_model_names={"Document", "DocumentAIAnalysis"})
+@admin.register(ClubMembership)
+class ClubMembershipAdmin(admin.ModelAdmin):
+    """История клубов (BL-57): периоды спортсмена; открытый период — текущий клуб."""
+
+    list_display = ("athlete", "club", "season_from", "season_to", "date_from", "date_to", "source", "confirmed")
+    list_filter = ("club", "source", "confirmed", "season_to")
+    search_fields = ("athlete__person__surname", "athlete__person__name")
+    raw_id_fields = ("athlete",)
+    readonly_fields = ("created_by", "created_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+        from .clubs import _sync_person_club
+
+        _sync_person_club(obj.athlete)
+
+
+register_all_models("school", skip_model_names={"Document", "DocumentAIAnalysis", "ClubMembership"})
