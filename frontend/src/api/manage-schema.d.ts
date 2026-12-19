@@ -4,6 +4,39 @@
  */
 
 export interface paths {
+    "/api/manage/v1/access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["access"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/access/{action}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Действия «Доступа»: invite, revoke-invitation, link, reject, postpone, revoke-access. */
+        post: operations["access_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/": {
         parameters: {
             query?: never;
@@ -373,6 +406,73 @@ export interface paths {
         patch: operations["update_period"];
         trace?: never;
     };
+    "/api/manage/v1/review/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/review/{id}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["review_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/review/{id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["review_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/review/{id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["review_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/roster/": {
         parameters: {
             query?: never;
@@ -411,6 +511,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Access: {
+            requests: components["schemas"]["AccessRequest"][];
+            families: components["schemas"]["AccessFamily"][];
+            statuses: components["schemas"]["AccessStatus"][];
+            journal: components["schemas"]["JournalEntry"][];
+        };
+        AccessActionRequest: {
+            user_id?: number;
+            person_id?: number;
+            family_id?: number | null;
+            invitation_id?: number;
+        };
+        AccessFamily: {
+            id: number;
+            name: string;
+            athletes: string[];
+            representatives: components["schemas"]["AccessRepresentative"][];
+        };
+        AccessHint: {
+            person_id: number;
+            name: string;
+        };
+        AccessRepresentative: {
+            person_id: number;
+            name: string;
+            relation: string;
+            status: string;
+            status_label: string;
+            invitation_id: number | null;
+            /** Format: date-time */
+            invitation_expires: string | null;
+            user_ids: number[];
+        };
+        AccessRequest: {
+            user_id: number;
+            name: string;
+            tg_username: string;
+            age_days: number;
+            postponed: boolean;
+            comment: string;
+            suggested_person_id: number | null;
+            hints: components["schemas"]["AccessHint"][];
+        };
+        AccessStatus: {
+            value: string;
+            label: string;
+            count: number;
+        };
         AthleteCard: {
             id: number;
             surname: string;
@@ -546,6 +694,9 @@ export interface components {
             /** @default false */
             paper_original: boolean;
         };
+        Done: {
+            detail: string;
+        };
         Error: {
             detail: string;
         };
@@ -603,6 +754,15 @@ export interface components {
         GroupRef: {
             id: number;
             name: string;
+        };
+        Invitation: {
+            person: string;
+            /** @description Показывается один раз: в базе только хеш */
+            link: string;
+            /** @description QR ссылки, data: URI картинки */
+            qr: string;
+            /** Format: date-time */
+            expires: string;
         };
         JournalEntry: {
             /** Format: date-time */
@@ -760,6 +920,44 @@ export interface components {
             period_id?: number | null;
             group_ids?: number[];
         };
+        Review: {
+            pending: components["schemas"]["ReviewPending"][];
+            decided: components["schemas"]["ReviewDecided"][];
+            types: components["schemas"]["Option"][];
+            reasons: components["schemas"]["Option"][];
+        };
+        ReviewAcceptRequest: {
+            doc_type: string;
+            /** Format: date */
+            valid_until?: string | null;
+        };
+        ReviewDecided: {
+            id: number;
+            athlete: string;
+            label: string;
+            status: string;
+            reason: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            reviewer: string;
+        };
+        ReviewPending: {
+            id: number;
+            athlete_id: number;
+            athlete: string;
+            doc_type: string;
+            label: string;
+            dated: boolean;
+            submitted_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Действующий документ этого типа словами */
+            current: string;
+        };
+        ReviewRejectRequest: {
+            /** @description Код причины или свой текст */
+            reason: string;
+        };
         Roster: {
             season: string;
             season_label: string;
@@ -845,6 +1043,79 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    access: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Access"];
+                };
+            };
+        };
+    };
+    access_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AccessActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AccessActionRequest"];
+                "multipart/form-data": components["schemas"]["AccessActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     create_athlete: {
         parameters: {
             query?: never;
@@ -1569,6 +1840,116 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+        };
+    };
+    review_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAcceptRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewAcceptRequest"];
+                "multipart/form-data": components["schemas"]["ReviewAcceptRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    review_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentLink"];
+                };
+            };
+        };
+    };
+    review_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRejectRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewRejectRequest"];
+                "multipart/form-data": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

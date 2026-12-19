@@ -6,6 +6,80 @@ info:
     owner/admin/manager. Данные — только организации адреса; чужой спортсмен — 404.
     Ответы не кэшируются (no-store).
 paths:
+  /api/manage/v1/access/:
+    get:
+      operationId: access
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - access
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Access'
+          description: ''
+  /api/manage/v1/access/{action}/:
+    post:
+      operationId: access_action
+      description: 'Действия «Доступа»: invite, revoke-invitation, link, reject, postpone,
+        revoke-access.'
+      parameters:
+      - in: path
+        name: action
+        schema:
+          type: string
+        required: true
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccessActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccessActionRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/athletes/:
     post:
       operationId: create_athlete
@@ -737,6 +811,122 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/manage/v1/review/:
+    get:
+      operationId: review
+      tags:
+      - review
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+  /api/manage/v1/review/{id}/accept/:
+    post:
+      operationId: review_accept
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewAcceptRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewAcceptRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewAcceptRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/review/{id}/link/:
+    post:
+      operationId: review_link
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - review
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentLink'
+          description: ''
+  /api/manage/v1/review/{id}/reject/:
+    post:
+      operationId: review_reject
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/roster/:
     get:
       operationId: roster
@@ -814,6 +1004,153 @@ paths:
           description: ''
 components:
   schemas:
+    Access:
+      type: object
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessRequest'
+        families:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessFamily'
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessStatus'
+        journal:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalEntry'
+      required:
+      - families
+      - journal
+      - requests
+      - statuses
+    AccessActionRequest:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        person_id:
+          type: integer
+        family_id:
+          type:
+          - integer
+          - 'null'
+        invitation_id:
+          type: integer
+    AccessFamily:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        athletes:
+          type: array
+          items:
+            type: string
+        representatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessRepresentative'
+      required:
+      - athletes
+      - id
+      - name
+      - representatives
+    AccessHint:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        name:
+          type: string
+      required:
+      - name
+      - person_id
+    AccessRepresentative:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        name:
+          type: string
+        relation:
+          type: string
+        status:
+          type: string
+        status_label:
+          type: string
+        invitation_id:
+          type:
+          - integer
+          - 'null'
+        invitation_expires:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        user_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - invitation_expires
+      - invitation_id
+      - name
+      - person_id
+      - relation
+      - status
+      - status_label
+      - user_ids
+    AccessRequest:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        name:
+          type: string
+        tg_username:
+          type: string
+        age_days:
+          type: integer
+        postponed:
+          type: boolean
+        comment:
+          type: string
+        suggested_person_id:
+          type:
+          - integer
+          - 'null'
+        hints:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessHint'
+      required:
+      - age_days
+      - comment
+      - hints
+      - name
+      - postponed
+      - suggested_person_id
+      - tg_username
+      - user_id
+    AccessStatus:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - label
+      - value
     AthleteCard:
       type: object
       properties:
@@ -1173,6 +1510,13 @@ components:
           default: false
       required:
       - doc_type
+    Done:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
     Error:
       type: object
       properties:
@@ -1310,6 +1654,25 @@ components:
       required:
       - id
       - name
+    Invitation:
+      type: object
+      properties:
+        person:
+          type: string
+        link:
+          type: string
+          description: 'Показывается один раз: в базе только хеш'
+        qr:
+          type: string
+          description: 'QR ссылки, data: URI картинки'
+        expires:
+          type: string
+          format: date-time
+      required:
+      - expires
+      - link
+      - person
+      - qr
     JournalEntry:
       type: object
       properties:
@@ -1717,6 +2080,114 @@ components:
           type: array
           items:
             type: integer
+    Review:
+      type: object
+      properties:
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewPending'
+        decided:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewDecided'
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+      required:
+      - decided
+      - pending
+      - reasons
+      - types
+    ReviewAcceptRequest:
+      type: object
+      properties:
+        doc_type:
+          type: string
+          minLength: 1
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+      required:
+      - doc_type
+    ReviewDecided:
+      type: object
+      properties:
+        id:
+          type: integer
+        athlete:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        reviewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reviewer:
+          type: string
+      required:
+      - athlete
+      - id
+      - label
+      - reason
+      - reviewed_at
+      - reviewer
+      - status
+    ReviewPending:
+      type: object
+      properties:
+        id:
+          type: integer
+        athlete_id:
+          type: integer
+        athlete:
+          type: string
+        doc_type:
+          type: string
+        label:
+          type: string
+        dated:
+          type: boolean
+        submitted_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        current:
+          type: string
+          description: Действующий документ этого типа словами
+      required:
+      - athlete
+      - athlete_id
+      - created_at
+      - current
+      - dated
+      - doc_type
+      - id
+      - label
+      - submitted_by
+    ReviewRejectRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Код причины или свой текст
+          maxLength: 200
+      required:
+      - reason
     Roster:
       type: object
       properties:

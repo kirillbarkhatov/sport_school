@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
 from django.urls import reverse
@@ -14,16 +15,34 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from access import services as access_services
+from access.models import RepresentativeInvitation
 from access.services import audit
+from access.views import bot_start_link, qr_data_uri
+from cabinet import submissions
+from cabinet.models import DocumentSubmission
 from organizations.context import organization_context
+from organizations.models import Membership
 from organizations.permissions import roles_for
 from school import clubs, seasons
 from school import document_status as ds
 from school.merge import similar_athletes
-from school.models import Athlete, AthleteDocument, Club, ClubMembership, Competition, DocumentType, Group
+from school.models import (
+    Athlete,
+    AthleteDocument,
+    Club,
+    ClubMembership,
+    Competition,
+    DocumentType,
+    Family,
+    FamilyMember,
+    Group,
+    Person,
+)
 from users import site_access
+from users.models import UserPersonLink
 
-from . import actions, exports, files, sections
+from . import actions, exports, files, sections, staff
 from . import roster as builders
 from . import serializers as s
 from .permissions import IsClubStaff, organization_of
@@ -623,3 +642,172 @@ class ExportCompetitionZipView(ManageView):
         if competition is None:
             raise Http404
         return _download(*exports.competition_zip(self.organization, competition, actor=request.user), exports.ZIP)
+
+
+# --- C4: проверка загрузок и доступ -----------------------------------------------------------------------
+
+
+class ReviewView(ManageView):
+    @extend_schema(operation_id="review", responses={200: s.ReviewSerializer})
+    def get(self, request):
+        return Response(staff.review(self.organization))
+
+
+class SubmissionView(WriteView):
+    def submission(self, pk: int) -> DocumentSubmission:
+        item = (
+            DocumentSubmission.objects.select_related("document", "athlete")
+            .filter(pk=pk, organization=self.organization)
+            .first()
+        )
+        if item is None:
+            raise Http404
+        return item
+
+
+class ReviewLinkView(SubmissionView):
+    @extend_schema(operation_id="review_link", request=None, responses={200: s.DocumentLinkSerializer})
+    def post(self, request, pk: int):
+        item = self.submission(pk)
+        audit(self.organization, request.user, "document_submission_view", "document_submission", item.pk)
+        token = files.submission_token(item.pk, request.user.pk)
+        return Response(
+            {"url": reverse("manage_api:review-file", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
+        )
+
+
+class ReviewFileView(SubmissionView):
+    @extend_schema(exclude=True)
+    def get(self, request, token: str):
+        try:
+            pk, user_id = files.read_submission_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        if user_id != request.user.pk:
+            raise Http404
+        document = self.submission(pk).document
+        return _file_response(document.file, document.original_name or "document", document.mime_type or "")
+
+
+class ReviewAcceptView(SubmissionView):
+    @extend_schema(
+        operation_id="review_accept",
+        request=s.ReviewAcceptSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        item = self.submission(pk)
+        data = self.input(s.ReviewAcceptSerializer)
+        try:
+            submissions.accept(
+                item,
+                reviewer=request.user,
+                doc_type=data["doc_type"],
+                valid_until=data.get("valid_until"),
+                organization=self.organization,
+            )
+        except submissions.SubmissionError as exc:
+            return _bad(exc)
+        return Response({"detail": "Документ принят"})
+
+
+class ReviewRejectView(SubmissionView):
+    @extend_schema(
+        operation_id="review_reject",
+        request=s.ReviewRejectSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        item = self.submission(pk)
+        data = self.input(s.ReviewRejectSerializer)
+        try:
+            submissions.reject(item, reviewer=request.user, reason=data["reason"], organization=self.organization)
+        except submissions.SubmissionError as exc:
+            return _bad(exc)
+        return Response({"detail": "Документ отклонён, представителю придёт сообщение"})
+
+
+class AccessView(ManageView):
+    @extend_schema(
+        operation_id="access",
+        parameters=[OpenApiParameter("q", str), OpenApiParameter("status", str)],
+        responses={200: s.AccessSerializer},
+    )
+    def get(self, request):
+        q = (request.query_params.get("q") or "").strip()
+        return Response(staff.access(self.organization, q=q, status=request.query_params.get("status") or ""))
+
+
+class AccessActionView(WriteView):
+    """Действия «Доступа»: invite, revoke-invitation, link, reject, postpone, revoke-access."""
+
+    ACTIONS = {"invite", "revoke-invitation", "link", "reject", "postpone", "revoke-access"}
+
+    def _person(self, person_id) -> Person:
+        person = Person.objects.filter(pk=person_id, organization=self.organization).first()
+        if person is None:
+            raise Http404
+        return person
+
+    def _user(self, user_id):
+        user = get_user_model().objects.filter(pk=user_id).first()
+        in_org = user is not None and (
+            UserPersonLink.objects.filter(user=user).exists()
+            or Membership.objects.filter(user=user, organization=self.organization).exists()
+        )
+        if not in_org:
+            raise Http404
+        return user
+
+    @extend_schema(
+        operation_id="access_action",
+        request=s.AccessActionSerializer,
+        responses={200: s.DoneSerializer, 201: s.InvitationSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, action: str):
+        if action not in self.ACTIONS:
+            raise Http404
+        data = self.input(s.AccessActionSerializer)
+        organization, actor = self.organization, request.user
+        try:
+            if action == "invite":
+                person = self._person(data.get("person_id"))
+                family = Family.objects.filter(pk=data.get("family_id"), organization=organization).first()
+                if family is not None and not FamilyMember.objects.filter(family=family, person=person).exists():
+                    raise access_services.AccessError("Этот человек не в выбранной семье")
+                link_base = bot_start_link("x")
+                if not link_base:
+                    raise access_services.AccessError("Не задано имя бота: ссылку не построить")
+                invitation, token = access_services.create_invitation(person, family=family, actor=actor)
+                link = bot_start_link(token)
+                return Response(
+                    {
+                        "person": f"{person.surname} {person.name}".strip(),
+                        "link": link,
+                        "qr": qr_data_uri(link),
+                        "expires": invitation.expires_at,
+                    },
+                    status=201,
+                )
+            if action == "revoke-invitation":
+                invitation = RepresentativeInvitation.objects.filter(
+                    pk=data.get("invitation_id"), organization=organization
+                ).first()
+                if invitation is None:
+                    raise Http404
+                access_services.revoke_invitation(invitation, actor)
+                return Response({"detail": "Приглашение отменено"})
+            user = self._user(data.get("user_id"))
+            if action == "link":
+                access_services.link_request(user, self._person(data.get("person_id")), actor)
+                return Response({"detail": "Доступ выдан"})
+            if action == "reject":
+                access_services.reject_request(user, actor, organization)
+                return Response({"detail": "Заявка отклонена"})
+            if action == "postpone":
+                access_services.postpone_request(user, actor, organization)
+                return Response({"detail": "Заявка отложена на 3 дня"})
+            access_services.revoke_access(user, actor, organization)
+            return Response({"detail": "Доступ закрыт"})
+        except access_services.AccessError as exc:
+            return _bad(exc)
