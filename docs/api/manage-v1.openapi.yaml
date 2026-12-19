@@ -6,6 +6,39 @@ info:
     owner/admin/manager. Данные — только организации адреса; чужой спортсмен — 404.
     Ответы не кэшируются (no-store).
 paths:
+  /api/manage/v1/athletes/:
+    post:
+      operationId: create_athlete
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AthleteWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AthleteWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AthleteWriteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/athletes/{athlete_id}/:
     get:
       operationId: athlete
@@ -32,6 +65,400 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Не найден
+  /api/manage/v1/athletes/{athlete_id}/documents/:
+    post:
+      operationId: upload_document
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DocumentUploadRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/edit/:
+    patch:
+      operationId: update_athlete
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAthleteWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAthleteWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAthleteWriteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteUpdateResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/leave/:
+    post:
+      operationId: leave_club
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/merge/:
+    post:
+      operationId: merge_athletes
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MergeRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MergeRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergeResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/periods/:
+    post:
+      operationId: add_period
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PeriodWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PeriodWriteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/photo/:
+    post:
+      operationId: upload_photo
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    delete:
+      operationId: delete_photo
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/return/:
+    post:
+      operationId: return_to_club
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReturnRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReturnRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/similar/:
+    get:
+      operationId: similar_athletes
+      parameters:
+      - in: query
+        name: date_of_birth
+        schema:
+          type: string
+        description: ГГГГ-ММ-ДД
+      - in: query
+        name: exclude
+        schema:
+          type: integer
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: surname
+        schema:
+          type: string
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SimilarAthlete'
+          description: ''
+  /api/manage/v1/documents/{link_id}/:
+    patch:
+      operationId: update_document
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: link_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - documents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDocumentUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUpdateResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/documents/{link_id}/link/:
+    post:
+      operationId: document_link
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: link_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - documents
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentLink'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/me/:
     get:
       operationId: me
@@ -47,6 +474,92 @@ paths:
                 $ref: '#/components/schemas/Me'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/options/:
+    get:
+      operationId: options
+      tags:
+      - options
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Options'
+          description: ''
+  /api/manage/v1/periods/{period_id}/:
+    patch:
+      operationId: update_period
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: period_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - periods
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPeriodWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPeriodWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPeriodWriteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    delete:
+      operationId: delete_period
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: period_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - periods
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResult'
+          description: ''
+        '404':
           content:
             application/json:
               schema:
@@ -214,6 +727,73 @@ components:
       - text
       - type
       - valid_until
+    AthleteState:
+      type: object
+      properties:
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          type: string
+        rank:
+          type: string
+        first_season:
+          type: string
+        group_ids:
+          type: array
+          items:
+            type: integer
+    AthleteUpdateResult:
+      type: object
+      properties:
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+        before:
+          allOf:
+          - $ref: '#/components/schemas/AthleteState'
+          description: Прежние значения изменённых полей — для отмены
+      required:
+      - before
+      - card
+    AthleteWriteRequest:
+      type: object
+      properties:
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        middlename:
+          type: string
+          maxLength: 100
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          $ref: '#/components/schemas/GenderEnum'
+        rank:
+          type: string
+          maxLength: 50
+        first_season:
+          type: string
+          maxLength: 9
+        group_ids:
+          type: array
+          items:
+            type: integer
     DocCell:
       type: object
       properties:
@@ -274,6 +854,88 @@ components:
       - no_date
       - ok
       - type
+    DocTypeOption:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        dated:
+          type: boolean
+          description: У документа есть срок действия
+      required:
+      - dated
+      - label
+      - value
+    DocumentLink:
+      type: object
+      properties:
+        url:
+          type: string
+        expires_in:
+          type: integer
+      required:
+      - expires_in
+      - url
+    DocumentUpdate:
+      type: object
+      properties:
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        issued_at:
+          type:
+          - string
+          - 'null'
+          format: date
+        comment:
+          type: string
+          maxLength: 500
+        paper_original:
+          type: boolean
+    DocumentUpdateResult:
+      type: object
+      properties:
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+        before:
+          allOf:
+          - $ref: '#/components/schemas/DocumentUpdate'
+          description: Прежние значения — для отмены
+      required:
+      - before
+      - card
+    DocumentUploadRequest:
+      type: object
+      properties:
+        doc_type:
+          type: string
+          minLength: 1
+        file:
+          type: string
+          format: binary
+          description: PDF, JPG, PNG, HEIC до 20 МБ
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        issued_at:
+          type:
+          - string
+          - 'null'
+          format: date
+        comment:
+          type: string
+          maxLength: 500
+        paper_original:
+          type: boolean
+          default: false
+      required:
+      - doc_type
     Error:
       type: object
       properties:
@@ -300,6 +962,14 @@ components:
       - file_delete
       - legacy_site
       - roster_transfer
+    GenderEnum:
+      enum:
+      - male
+      - female
+      type: string
+      description: '* `male` - male
+
+        * `female` - female'
     GroupRef:
       type: object
       properties:
@@ -327,6 +997,21 @@ components:
       - actor
       - at
       - text
+    LeaveResult:
+      type: object
+      properties:
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+        period_id:
+          type: integer
+        group_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - card
+      - group_ids
+      - period_id
     Me:
       type: object
       properties:
@@ -379,6 +1064,168 @@ components:
       - is_superuser
       - name
       - roles
+    MergeRequestRequest:
+      type: object
+      properties:
+        drop_id:
+          type: integer
+          description: Карточка, которая вливается в эту и удаляется
+        dry_run:
+          type: boolean
+          default: true
+      required:
+      - drop_id
+    MergeResult:
+      type: object
+      properties:
+        keep:
+          type: integer
+        drop:
+          type: integer
+        moved:
+          type: object
+          additionalProperties:
+            type: integer
+        dropped:
+          type: object
+          additionalProperties:
+            type: integer
+        dry_run:
+          type: boolean
+      required:
+      - drop
+      - dropped
+      - dry_run
+      - keep
+      - moved
+    Option:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+      required:
+      - label
+      - value
+    Options:
+      type: object
+      properties:
+        clubs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+        own_club_id:
+          type:
+          - integer
+          - 'null'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+        ranks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        first_seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        doc_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocTypeOption'
+        max_document_mb:
+          type: integer
+      required:
+      - clubs
+      - doc_types
+      - first_seasons
+      - groups
+      - max_document_mb
+      - own_club_id
+      - ranks
+      - seasons
+    PatchedAthleteWriteRequest:
+      type: object
+      properties:
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        middlename:
+          type: string
+          maxLength: 100
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          $ref: '#/components/schemas/GenderEnum'
+        rank:
+          type: string
+          maxLength: 50
+        first_season:
+          type: string
+          maxLength: 9
+        group_ids:
+          type: array
+          items:
+            type: integer
+    PatchedDocumentUpdateRequest:
+      type: object
+      properties:
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        issued_at:
+          type:
+          - string
+          - 'null'
+          format: date
+        comment:
+          type: string
+          maxLength: 500
+        paper_original:
+          type: boolean
+    PatchedPeriodWriteRequest:
+      type: object
+      properties:
+        club_id:
+          type:
+          - integer
+          - 'null'
+          description: Пусто — «без клуба»
+        season_from:
+          type: string
+          maxLength: 9
+        season_to:
+          type: string
+          maxLength: 9
+        date_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        date_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        note:
+          type: string
+          maxLength: 500
     Period:
       type: object
       properties:
@@ -430,6 +1277,91 @@ components:
       - season_to
       - season_to_label
       - source
+    PeriodResult:
+      type: object
+      properties:
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+        before:
+          allOf:
+          - $ref: '#/components/schemas/PeriodWrite'
+          description: Прежние значения — для отмены
+      required:
+      - before
+      - card
+    PeriodWrite:
+      type: object
+      properties:
+        club_id:
+          type:
+          - integer
+          - 'null'
+          description: Пусто — «без клуба»
+        season_from:
+          type: string
+          maxLength: 9
+        season_to:
+          type: string
+          maxLength: 9
+        date_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        date_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        note:
+          type: string
+          maxLength: 500
+    PeriodWriteRequest:
+      type: object
+      properties:
+        club_id:
+          type:
+          - integer
+          - 'null'
+          description: Пусто — «без клуба»
+        season_from:
+          type: string
+          maxLength: 9
+        season_to:
+          type: string
+          maxLength: 9
+        date_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        date_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        note:
+          type: string
+          maxLength: 500
+    PhotoUploadRequest:
+      type: object
+      properties:
+        photo:
+          type: string
+          format: binary
+          description: Обрезанный на клиенте кадр, JPG или PNG
+      required:
+      - photo
+    Ref:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     Representative:
       type: object
       properties:
@@ -443,6 +1375,18 @@ components:
       - has_telegram
       - name
       - relation
+    ReturnRequest:
+      type: object
+      properties:
+        period_id:
+          type:
+          - integer
+          - 'null'
+          description: Снова открыть этот период
+        group_ids:
+          type: array
+          items:
+            type: integer
     Roster:
       type: object
       properties:
@@ -550,6 +1494,31 @@ components:
       required:
       - label
       - value
+    SimilarAthlete:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        club:
+          type: string
+        is_member:
+          type: boolean
+        same_birth:
+          type: boolean
+      required:
+      - club
+      - date_of_birth
+      - id
+      - is_member
+      - name
+      - same_birth
     StatusEnum:
       enum:
       - ok

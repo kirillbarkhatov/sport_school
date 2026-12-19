@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/manage/v1/athletes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["create_athlete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/{athlete_id}/": {
         parameters: {
             query?: never;
@@ -14,6 +31,176 @@ export interface paths {
         get: operations["athlete"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["upload_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/edit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        patch: operations["update_athlete"];
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/leave/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["leave_club"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["merge_athletes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/periods/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["add_period"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["upload_photo"];
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        delete: operations["delete_photo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["return_to_club"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/similar/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["similar_athletes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/documents/{link_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        patch: operations["update_document"];
+        trace?: never;
+    };
+    "/api/manage/v1/documents/{link_id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["document_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -34,6 +221,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/periods/{period_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        delete: operations["delete_period"];
+        options?: never;
+        head?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        patch: operations["update_period"];
         trace?: never;
     };
     "/api/manage/v1/roster/": {
@@ -98,6 +319,33 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        AthleteState: {
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            /** Format: date */
+            date_of_birth?: string | null;
+            gender?: string;
+            rank?: string;
+            first_season?: string;
+            group_ids?: number[];
+        };
+        AthleteUpdateResult: {
+            card: components["schemas"]["AthleteCard"];
+            /** @description Прежние значения изменённых полей — для отмены */
+            before: components["schemas"]["AthleteState"];
+        };
+        AthleteWriteRequest: {
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            /** Format: date */
+            date_of_birth?: string | null;
+            gender?: components["schemas"]["GenderEnum"];
+            rank?: string;
+            first_season?: string;
+            group_ids?: number[];
+        };
         DocCell: {
             type: string;
             label: string;
@@ -120,6 +368,44 @@ export interface components {
             missing: number;
             no_date: number;
         };
+        DocTypeOption: {
+            value: string;
+            label: string;
+            /** @description У документа есть срок действия */
+            dated: boolean;
+        };
+        DocumentLink: {
+            url: string;
+            expires_in: number;
+        };
+        DocumentUpdate: {
+            /** Format: date */
+            valid_until?: string | null;
+            /** Format: date */
+            issued_at?: string | null;
+            comment?: string;
+            paper_original?: boolean;
+        };
+        DocumentUpdateResult: {
+            card: components["schemas"]["AthleteCard"];
+            /** @description Прежние значения — для отмены */
+            before: components["schemas"]["DocumentUpdate"];
+        };
+        DocumentUploadRequest: {
+            doc_type: string;
+            /**
+             * Format: binary
+             * @description PDF, JPG, PNG, HEIC до 20 МБ
+             */
+            file?: string;
+            /** Format: date */
+            valid_until?: string | null;
+            /** Format: date */
+            issued_at?: string | null;
+            comment?: string;
+            /** @default false */
+            paper_original: boolean;
+        };
         Error: {
             detail: string;
         };
@@ -132,6 +418,12 @@ export interface components {
             /** @description Удаление файлов включает владелец */
             file_delete: boolean;
         };
+        /**
+         * @description * `male` - male
+         *     * `female` - female
+         * @enum {string}
+         */
+        GenderEnum: "male" | "female";
         GroupRef: {
             id: number;
             name: string;
@@ -142,6 +434,11 @@ export interface components {
             action: string;
             text: string;
             actor: string;
+        };
+        LeaveResult: {
+            card: components["schemas"]["AthleteCard"];
+            period_id: number;
+            group_ids: number[];
         };
         Me: {
             user: components["schemas"]["MeUser"];
@@ -161,6 +458,67 @@ export interface components {
             has_password: boolean;
             has_telegram: boolean;
         };
+        MergeRequestRequest: {
+            /** @description Карточка, которая вливается в эту и удаляется */
+            drop_id: number;
+            /** @default true */
+            dry_run: boolean;
+        };
+        MergeResult: {
+            keep: number;
+            drop: number;
+            moved: {
+                [key: string]: number;
+            };
+            dropped: {
+                [key: string]: number;
+            };
+            dry_run: boolean;
+        };
+        Option: {
+            value: string;
+            label: string;
+        };
+        Options: {
+            clubs: components["schemas"]["Ref"][];
+            own_club_id: number | null;
+            groups: components["schemas"]["Ref"][];
+            ranks: components["schemas"]["Option"][];
+            first_seasons: components["schemas"]["Option"][];
+            seasons: components["schemas"]["Option"][];
+            doc_types: components["schemas"]["DocTypeOption"][];
+            max_document_mb: number;
+        };
+        PatchedAthleteWriteRequest: {
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            /** Format: date */
+            date_of_birth?: string | null;
+            gender?: components["schemas"]["GenderEnum"];
+            rank?: string;
+            first_season?: string;
+            group_ids?: number[];
+        };
+        PatchedDocumentUpdateRequest: {
+            /** Format: date */
+            valid_until?: string | null;
+            /** Format: date */
+            issued_at?: string | null;
+            comment?: string;
+            paper_original?: boolean;
+        };
+        PatchedPeriodWriteRequest: {
+            /** @description Пусто — «без клуба» */
+            club_id?: number | null;
+            season_from?: string;
+            season_to?: string;
+            /** Format: date */
+            date_from?: string | null;
+            /** Format: date */
+            date_to?: string | null;
+            note?: string;
+        };
         Period: {
             id: number;
             club: string;
@@ -178,10 +536,53 @@ export interface components {
             confirmed: boolean;
             note: string;
         };
+        PeriodResult: {
+            card: components["schemas"]["AthleteCard"];
+            /** @description Прежние значения — для отмены */
+            before: components["schemas"]["PeriodWrite"];
+        };
+        PeriodWrite: {
+            /** @description Пусто — «без клуба» */
+            club_id?: number | null;
+            season_from?: string;
+            season_to?: string;
+            /** Format: date */
+            date_from?: string | null;
+            /** Format: date */
+            date_to?: string | null;
+            note?: string;
+        };
+        PeriodWriteRequest: {
+            /** @description Пусто — «без клуба» */
+            club_id?: number | null;
+            season_from?: string;
+            season_to?: string;
+            /** Format: date */
+            date_from?: string | null;
+            /** Format: date */
+            date_to?: string | null;
+            note?: string;
+        };
+        PhotoUploadRequest: {
+            /**
+             * Format: binary
+             * @description Обрезанный на клиенте кадр, JPG или PNG
+             */
+            photo: string;
+        };
+        Ref: {
+            id: number;
+            name: string;
+        };
         Representative: {
             name: string;
             relation: string;
             has_telegram: boolean;
+        };
+        ReturnRequest: {
+            /** @description Снова открыть этот период */
+            period_id?: number | null;
+            group_ids?: number[];
         };
         Roster: {
             season: string;
@@ -222,6 +623,15 @@ export interface components {
             /** @description 2026/27 */
             label: string;
         };
+        SimilarAthlete: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            club: string;
+            is_member: boolean;
+            same_birth: boolean;
+        };
         /**
          * @description * `ok` - ok
          *     * `expiring` - expiring
@@ -240,6 +650,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_athlete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AthleteWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AthleteWriteRequest"];
+                "multipart/form-data": components["schemas"]["AthleteWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     athlete: {
         parameters: {
             query?: never;
@@ -270,6 +713,375 @@ export interface operations {
             };
         };
     };
+    upload_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["DocumentUploadRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_athlete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedAthleteWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedAthleteWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedAthleteWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteUpdateResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    leave_club: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    merge_athletes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MergeRequestRequest"];
+                "multipart/form-data": components["schemas"]["MergeRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    add_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PeriodWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PeriodWriteRequest"];
+                "multipart/form-data": components["schemas"]["PeriodWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    upload_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+        };
+    };
+    return_to_club: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReturnRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReturnRequest"];
+                "multipart/form-data": components["schemas"]["ReturnRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    similar_athletes: {
+        parameters: {
+            query: {
+                /** @description ГГГГ-ММ-ДД */
+                date_of_birth?: string;
+                exclude?: number;
+                name?: string;
+                surname: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarAthlete"][];
+                };
+            };
+        };
+    };
+    update_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDocumentUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDocumentUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDocumentUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpdateResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    document_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -288,6 +1100,97 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
+                };
+            };
+        };
+    };
+    delete_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPeriodWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPeriodWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPeriodWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

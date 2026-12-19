@@ -34,6 +34,8 @@ ACTION_LABELS = {
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",
+    "manage_athlete_return": "Возвращён в состав",
+    "manage_photo_delete": "Фото удалено",
 }
 
 
@@ -105,15 +107,9 @@ def duplicate_ids(organization) -> set[int]:
 
 
 def photo_url(athlete) -> str:
-    person = athlete.person
-    if person.photo and person.photo.name:
-        from django.urls import NoReverseMatch, reverse
+    from .files import photo_url as signed
 
-        try:
-            return reverse("manage_api:athlete-photo", args=[athlete.pk])
-        except NoReverseMatch:
-            return ""
-    return ""
+    return signed(athlete)
 
 
 def roster(organization, season: str, *, today: dt.date | None = None) -> dict:

@@ -4,73 +4,21 @@
 
 import datetime as dt
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import yaml
 from django.conf import settings
-from django.core.cache import cache
-from django.test import Client
 from django.urls import reverse
 
 from manage_api.roster import age_group, status_text
 from manage_api.schema import generate
 from organizations.context import organization_context
-from organizations.models import Membership, Organization, OrgDomain, OrgRole, RoleAssignment
-from school import clubs, seasons
-from school.models import Athlete, AthleteDocument, Document, DocumentType, Person
-from tests.factories import make_member
-from users.models import User
+from school import seasons
+from school.models import AthleteDocument, Document, DocumentType
+
+from .helpers import _client, _user
 
 pytestmark = pytest.mark.django_db
-HOSTS = {"KS": "ksclub.ru", "OT": "other.example"}
-
-
-def _athlete(surname, org, *, member=True, born=dt.date(2014, 2, 3)):
-    athlete = Athlete.objects.create(
-        person=Person.objects.create(surname=surname, name="Синтетик", date_of_birth=born, gender="female")
-    )
-    if member:
-        make_member(athlete, org)
-    return athlete
-
-
-def _user(email, org, role=None, *, superuser=False):
-    user = User.objects.create(email=email, is_approved=True, is_superuser=superuser, is_staff=superuser)
-    membership, _ = Membership.objects.get_or_create(
-        user=user, organization=org, defaults={"status": Membership.Status.ACTIVE}
-    )
-    if role:
-        RoleAssignment.objects.get_or_create(membership=membership, role=OrgRole.objects.get(code=role))
-    return user
-
-
-@pytest.fixture
-def world(settings):
-    settings.ALLOWED_HOSTS = ["*"]
-    settings.ORGS_ENFORCE_SCOPING = True
-    settings.ORGS_ROLES_SOURCE = "memberships"
-    settings.SITE_STAFF_ONLY = True
-    cache.clear()
-    ks = Organization.objects.get(slug="ksclub")
-    other = Organization.objects.create(slug="otherclub", name="Другой клуб")
-    OrgDomain.objects.create(organization=other, host=HOSTS["OT"])
-    data = {}
-    for org, tag in ((ks, "KS"), (other, "OT")):
-        with organization_context(org):
-            athlete = _athlete(f"Спортсмен{tag}", org)
-            former = _athlete(f"Бывший{tag}", org)
-            clubs.close_period(clubs.open_membership(former), season_to=seasons.shift(seasons.current_season(), -1))
-            data[tag] = SimpleNamespace(athlete=athlete, former=former)
-    yield SimpleNamespace(orgs={"KS": ks, "OT": other}, data=data)
-    cache.clear()
-
-
-def _client(user, host="KS"):
-    client = Client(HTTP_HOST=HOSTS[host])
-    if user is not None:
-        client.force_login(user)
-    return client
 
 
 def _get(client, name, *args, **params):
@@ -244,3 +192,12 @@ def test_responses_match_contract(world):
     validate("Roster", _get(client, "roster").json())
     validate("AthleteCard", _get(client, "athlete", world.data["KS"].former.pk).json())
     validate("Error", _get(client, "athlete", world.data["OT"].athlete.pk).json())
+    validate("Options", _get(client, "options").json())
+    athlete_id = world.data["KS"].athlete.pk
+    for item in _get(client, "athlete-similar", surname="СпортсменKS").json():
+        validate("SimilarAthlete", item)
+    edit = client.patch(
+        reverse("manage_api:athlete-update", args=[athlete_id]), {"rank": "II"}, content_type="application/json"
+    )
+    validate("AthleteUpdateResult", edit.json())
+    validate("LeaveResult", client.post(reverse("manage_api:athlete-leave", args=[athlete_id])).json())
