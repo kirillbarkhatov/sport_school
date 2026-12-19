@@ -1,4 +1,6 @@
 # Тесты Django на PostgreSQL 18. targets пусто — весь pytest; иначе — только перечисленные пути (режим fix).
+# Без сборки образа (BL-61): Python на раннере, зависимости — из кэша по poetry.lock, Postgres — сервис,
+# pytest-xdist в 4 потока (у каждого потока своя тестовая база).
 name: Django tests
 
 on:
@@ -15,35 +17,47 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: sport_school
+          POSTGRES_USER: sport_school
+          POSTGRES_PASSWORD: sport_school
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sport_school -d sport_school"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      POETRY_VERSION: "2.3.2"
+      POSTGRES_HOST: 127.0.0.1
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build Django test image (cached)
-        uses: docker/build-push-action@v6
+      - uses: actions/setup-python@v5
+        id: python
         with:
-          context: .
-          target: test
-          tags: sport_school:test
-          load: true
-          cache-from: type=gha,scope=test-image
-          cache-to: type=gha,scope=test-image,mode=max
+          # та же версия, что в Dockerfile (PYTHON_VERSION)
+          python-version: "3.15"
+      - name: Restore virtualenv
+        id: venv-cache
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('poetry.lock') }}
+      - name: Install dependencies
+        if: steps.venv-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --quiet "poetry==${POETRY_VERSION}"
+          poetry config virtualenvs.in-project true
+          poetry install --no-root --only main,dev --no-interaction
       - name: Lint (ruff)
         if: inputs.targets != ''
-        run: docker run --rm sport_school:test ruff check .
+        run: .venv/bin/ruff check .
       - name: Run Django tests with PostgreSQL 18
         env:
           TARGETS: ${{ inputs.targets }}
         run: |
-          docker network create ss_test
-          docker run -d --name ss_test_pg --network ss_test \
-            -e POSTGRES_DB=sport_school -e POSTGRES_USER=sport_school -e POSTGRES_PASSWORD=sport_school \
-            postgres:18
-          for _ in {1..30}; do
-            if docker exec ss_test_pg pg_isready -h 127.0.0.1 -U sport_school -d sport_school; then
-              break
-            fi
-            sleep 1
-          done
           # TARGETS — пути через пробел из scripts/ci_plan.py, разбиваются намеренно
           # shellcheck disable=SC2086
-          docker run --rm --network ss_test -e POSTGRES_HOST=ss_test_pg sport_school:test pytest -q $TARGETS
+          .venv/bin/pytest -q -n 4 $TARGETS

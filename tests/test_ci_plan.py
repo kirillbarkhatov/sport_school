@@ -35,8 +35,8 @@ def test_requested_mode(message, mode):
         "docker-compose.yml",
         "frontend/package-lock.json",
         "scripts/deploy_dev.sh",
-        ".github/workflows/ci.yml",
         "config/settings.py",
+        "config/wsgi.py",
     ],
 )
 def test_full_only_changes_force_full(path):
@@ -62,4 +62,34 @@ def test_fix_targets_affected_apps_and_checks():
 
 def test_frontend_flag_and_no_targets_outside_fix():
     result = ci_plan.plan("[quick] Merge", ["frontend/src/cabinet/App.tsx"])
-    assert result == {"mode": "quick", "frontend": "true", "targets": ""}
+    assert result == {"mode": "quick", "frontend": "true", "actionlint": "false", "targets": ""}
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        [".github/workflows/ci.yml"],
+        ["docs/backlog/README.md", "README.md", "CLAUDE.md"],
+        ["tests/test_ci_plan.py", "manage_api/tests/test_manage_staff.py", "api/tests.py"],
+        [".github/workflows/tests.yml", "docs/adr/0001-live-frontend-spa.md", "tests/conftest.py"],
+    ],
+)
+def test_only_ci_docs_and_tests_skip_deploy(files):
+    for message in ("Merge PR #9", "[fix] Merge", "[quick] Merge"):
+        assert ci_plan.plan(message, files)["mode"] == "none"
+
+
+def test_github_no_longer_forces_full_and_runs_actionlint():
+    result = ci_plan.plan("[quick] Merge", [".github/workflows/ci.yml", "manage_api/roster.py"])
+    assert result["mode"] == "quick" and result["actionlint"] == "true"
+    assert ci_plan.plan("[quick] Merge", ["manage_api/roster.py"])["actionlint"] == "false"
+
+
+def test_code_or_frontend_change_is_deployed():
+    assert ci_plan.plan("Merge", ["docs/x.md", "school/models.py"])["mode"] == "full"
+    assert ci_plan.plan("[quick] Merge", ["docs/x.md", "frontend/src/manage/App.tsx"])["mode"] == "quick"
+    assert ci_plan.plan("Merge", ["scripts/check_pd_files.py"])["mode"] == "full"
+
+
+def test_empty_diff_is_full():
+    assert ci_plan.plan("Merge", [])["mode"] == "full"

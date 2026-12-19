@@ -38,25 +38,49 @@ fi
 
 git diff --quiet
 git diff --cached --quiet
+# Что меняется относительно выкаченного кода: статику собираем, только если менялись статика, фронтенд или
+# зависимости (BL-61)
+collect_static=0
+if ! changed="$(git diff --name-only HEAD "$target")" ||
+  grep -Eq '(^|/)static/|^frontend/|^poetry\.lock$|^config/settings' <<<"$changed"; then
+  collect_static=1
+fi
 git merge --ff-only "$target"
 test "$(git rev-parse HEAD)" = "$target"
 docker compose config --quiet
 docker compose build web
+started=$SECONDS
+
+# Подготовка — одним контейнером (запуск Django один раз): миграции только если `migrate --check` их нашёл
+manage="/opt/venv/bin/python manage.py"
+prepare="$manage check_db_initialized"
 if [ "$mode" = "full" ]; then
-  # migrate (проверка БД, миграции, роли, статика) — зависимость сервисов приложения
-  docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
+  docker compose up -d --no-build --wait --wait-timeout 120 postgres redis
+  prepare="$prepare && { $manage migrate --check --noinput >/dev/null || $manage migrate --noinput; }"
+  prepare="$prepare && $manage orgs_import_legacy"
 else
   # Без миграций: новый код не должен требовать неприменённых миграций, иначе — только полный выкат
-  if ! docker compose run --rm --no-deps -T migrate /opt/venv/bin/python manage.py migrate --check --noinput; then
-    echo "Есть неприменённые миграции: нужен полный выкат (без метки [fix]/[quick])." >&2
-    exit 1
-  fi
-  docker compose run --rm --no-deps -T migrate /opt/venv/bin/python manage.py collectstatic --noinput
-  mapfile -t app_services < <(docker compose config --services | grep -vx -e migrate -e postgres -e redis)
+  prepare="$prepare && { $manage migrate --check --noinput >/dev/null ||
+    { echo 'Есть неприменённые миграции: нужен полный выкат (без метки [fix]/[quick]).' >&2; exit 3; }; }"
+fi
+if [ "$collect_static" = 1 ]; then
+  prepare="$prepare && $manage collectstatic --noinput -v 0"
+fi
+docker compose run --rm --no-deps -T migrate sh -ec "$prepare"
+echo "Подготовка: $((SECONDS - started)) с (статика: $collect_static)"
+
+mapfile -t app_services < <(docker compose config --services | grep -vx -e migrate -e postgres -e redis)
+if [ "$mode" = "full" ]; then
+  docker compose up -d --no-build --no-deps --remove-orphans --wait --wait-timeout 180 "${app_services[@]}"
+else
   docker compose up -d --no-build --no-deps --wait --wait-timeout 180 "${app_services[@]}"
 fi
-curl --fail --silent --show-error --max-time 10 \
-  --resolve ksclub.ru:443:127.0.0.1 https://ksclub.ru/healthz/
+echo "Сервисы готовы: $((SECONDS - started)) с"
+# Прогрев: по запросу на каждый воркер gunicorn (соединения с БД и кэшем открываются заранее)
+for _ in 1 2 3 4; do
+  curl --fail --silent --show-error --max-time 10 \
+    --resolve ksclub.ru:443:127.0.0.1 https://ksclub.ru/healthz/ >/dev/null
+done
 docker compose ps
 
 mkdir -p "$state_dir"

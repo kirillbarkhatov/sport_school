@@ -40,8 +40,10 @@ docker network create ss_test
 docker run -d --name ss_test_pg --network ss_test \
   -e POSTGRES_DB=sport_school -e POSTGRES_USER=sport_school -e POSTGRES_PASSWORD=sport_school postgres:18
 docker build --target test -t sport_school:test .
-docker run --rm --network ss_test -e POSTGRES_HOST=ss_test_pg sport_school:test pytest
+docker run --rm --network ss_test -e POSTGRES_HOST=ss_test_pg sport_school:test pytest -n 4
 ```
+
+`-n 4` — pytest-xdist, четыре потока (у каждого своя тестовая база), как в CI.
 
 Локально без Docker-образа: поднять Postgres на `localhost:5432` (те же логин/пароль) и `poetry run pytest`.
 
