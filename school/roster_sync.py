@@ -5,7 +5,9 @@ BL-51). Именная заявка (DOCX) — разряды и пол по р�
 
 Сопоставление — фамилия и имя (NFC, «ё» = «е») и дата рождения:
 - карточки с тем же ФИО и той же датой рождения (или без даты) — тот же человек; несколько — дубли, объединяются;
-- карточки с тем же ФИО, но все с другой датой — «неоднозначно», в отчёт, без действий.
+- единственная карточка с тем же ФИО, уже в клубе организации, но с другой датой (заглушка «01.01.год», опечатка)
+  — тот же человек, дата исправляется по таблице;
+- иначе карточки с тем же ФИО, но все с другой датой — «неоднозначно», в отчёт, без действий.
 
 Действия: найден — открытый период в клубе организации; не найден — новая карточка и открытый период; в базе
 клуб организации, но в составе нет — закрытый период прошлым сезоном, `Person.club` пусто, из групп убран.
@@ -219,6 +221,14 @@ def _sync(organization, roster, application, previous_season, result: SyncResult
         ]
         entry = application.get((*row.key, row.date_of_birth))
         line = {"row": row.row, "fio": f"{row.surname} {row.name} {row.middlename}".strip()}
+        if same_name and not same_person and len(same_name) == 1 and _in_club(same_name[0], club):
+            # Единственная карточка с этим ФИО уже в клубе, дата другая — в базе заглушка «01.01.год» или опечатка;
+            # таблица клуба — источник правды, дата исправляется
+            same_person = same_name
+            person = same_name[0].person
+            person.date_of_birth = row.date_of_birth
+            person.save(update_fields=["date_of_birth"])
+            counts["dob_corrected"] += 1
         if same_name and not same_person:
             counts["ambiguous"] += 1
             result.rows.append(
@@ -275,6 +285,12 @@ def _sync(organization, roster, application, previous_season, result: SyncResult
         target_id=str(club.pk),
         payload={"counts": dict(counts), "dry_run": result.dry_run},
     )
+
+
+def _in_club(athlete: Athlete, club) -> bool:
+    if athlete.person.club_id == club.pk:
+        return True
+    return athlete.club_memberships.filter(club=club, season_to="", date_to__isnull=True).exists()
 
 
 def _create(row: RosterRow, entry, club, result: SyncResult, actor) -> Athlete:

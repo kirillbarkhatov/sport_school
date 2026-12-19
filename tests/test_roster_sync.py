@@ -20,6 +20,7 @@ ROWS = [
     ("Пробный Ёжик Иванович", dt.date(2013, 4, 5)),  # есть дважды (дубль) — «Е» в базе
     ("Новикова Вера Сергеевна", dt.date(2015, 6, 7)),  # нет в базе
     ("Однофамилец Пётр", dt.date(2012, 1, 1)),  # в базе тот же ФИО, другая дата — неоднозначно
+    ("Заглушкина Ольга", dt.date(2016, 6, 9)),  # в клубе, в базе дата-заглушка 01.01 — тот же человек
 ]
 
 
@@ -61,6 +62,12 @@ def world(org):
         namesake = AthleteFactory(
             person__surname="Однофамилец", person__name="Пётр", person__date_of_birth=dt.date(2010, 1, 1)
         )
+        placeholder = AthleteFactory(
+            person__surname="Заглушкина",
+            person__name="Ольга",
+            person__date_of_birth=dt.date(2016, 1, 1),
+            person__club=club,
+        )
         former = AthleteFactory(person__surname="Бывший", person__name="Олег", person__club=club)
         group = Group.objects.create(name="Группа сезона")
         group.athletes.add(former, anna)
@@ -73,7 +80,7 @@ def _run(tmp_path, *extra):
     path = _xlsx(tmp_path / "roster.xlsx")
     report = tmp_path / "report.json"
     call_command(
-        "sync_club_roster", "--org", "ksclub", "--source", str(path), "--rows", "3-6", "--report", str(report), *extra
+        "sync_club_roster", "--org", "ksclub", "--source", str(path), "--rows", "3-7", "--report", str(report), *extra
     )
     return json.loads(report.read_text())
 
@@ -81,7 +88,7 @@ def _run(tmp_path, *extra):
 def test_dry_run_counts_and_writes_nothing(world, tmp_path, capsys):
     _run(tmp_path, "--dry-run")
     out = capsys.readouterr().out
-    assert "roster: 4" in out and "found_rows: 2" in out and "found_cards: 3" in out
+    assert "roster: 5" in out and "found_rows: 3" in out and "found_cards: 4" in out and "dob_corrected: 1" in out
     assert "created: 1" in out and "merged_pairs: 1" in out and "ambiguous: 1" in out and "former_closed: 1" in out
     assert "Тестова" not in out  # в выводе только числа
     assert not ClubMembership.objects.exists() and Athlete.objects.filter(person__surname="Новикова").count() == 0
@@ -98,6 +105,9 @@ def test_apply_and_repeat_is_noop(world, org, tmp_path, capsys):
         new = Athlete.objects.get(person__surname="Новикова")
         assert new.person.gender == "female" and clubs.current_club(new).club == club
         assert not clubs.active_member_ids([world["namesake"].pk], org)
+        world["placeholder"].person.refresh_from_db()
+        assert world["placeholder"].person.date_of_birth == dt.date(2016, 6, 9)
+        assert clubs.current_club(world["placeholder"]).club == club
         former = world["former"]
         former.person.refresh_from_db()
         assert former.person.club is None
@@ -112,7 +122,7 @@ def test_apply_and_repeat_is_noop(world, org, tmp_path, capsys):
     _run(tmp_path)
     out = capsys.readouterr().out
     assert "created" not in out and "opened" not in out and "merged_pairs" not in out and "former_closed" not in out
-    assert "already_member: 3" in out
+    assert "already_member: 4" in out
     assert AuditLog.objects.filter(action="club_roster_sync").count() == 2
 
 
