@@ -62,8 +62,12 @@ def audit(organization, actor, action: str, target_type: str = "", target_id="",
 # --- Приглашения ----------------------------------------------------------------------------------------------
 
 
-def create_invitation(person: Person, *, family=None, actor=None, days: int = INVITATION_DAYS):
-    """Новая ссылка на человека. Прежние действующие ссылки на него отменяются: действует одна."""
+def create_invitation(
+    person: Person, *, family=None, actor=None, days: int = INVITATION_DAYS, needs_approval: bool = False
+):
+    """Новая ссылка на человека. Прежние действующие ссылки на него отменяются: действует одна.
+
+    `needs_approval` — приглашение от представителя из Кабинета (BL-68): подтверждение создаёт заявку менеджеру."""
     token = secrets.token_urlsafe(32)  # 43 символа: «inv_» + токен укладывается в 64 символа start-параметра
     now = timezone.now()
     with transaction.atomic():
@@ -78,6 +82,7 @@ def create_invitation(person: Person, *, family=None, actor=None, days: int = IN
             token_hash=token_hash(token),
             created_by=actor,
             expires_at=now + timedelta(days=days),
+            needs_approval=needs_approval,
         )
         audit(
             invitation.organization,
@@ -88,6 +93,7 @@ def create_invitation(person: Person, *, family=None, actor=None, days: int = IN
             person=person.pk,
             family=getattr(family, "pk", None),
             expires_at=invitation.expires_at.isoformat(),
+            **({"needs_approval": True} if needs_approval else {}),
         )
     return invitation, token
 
@@ -190,7 +196,10 @@ def accept_invitation(token: str, user) -> RepresentativeInvitation:
             raise AccessError(
                 "Ваша учётная запись уже связана с другим человеком. Напишите администратору, он поправит связь."
             )
-        grant(user, person, actor=invitation.created_by, reason="invitation")
+        if invitation.needs_approval:
+            _request_from_invitation(user, invitation)
+        else:
+            grant(user, person, actor=invitation.created_by, reason="invitation")
         invitation.accepted_by, invitation.accepted_at = user, timezone.now()
         invitation.save(update_fields=["accepted_by", "accepted_at"])
         audit(
@@ -203,6 +212,46 @@ def accept_invitation(token: str, user) -> RepresentativeInvitation:
             user=user.pk,
         )
     return invitation
+
+
+def inviter_label(invitation: RepresentativeInvitation) -> str:
+    """«Пригласил(а): Анна Иванова, мама» — для заявки в «Доступ» (без контактов)."""
+    inviter = invitation.created_by
+    if inviter is None:
+        return ""
+    person = _person_in_org(inviter, invitation.organization)
+    name = f"{person.name} {person.surname}".strip() if person else (inviter.get_full_name() or "представитель")
+    member = None
+    if person is not None and invitation.family_id:
+        member = FamilyMember.objects.filter(family_id=invitation.family_id, person=person).first()
+    return f"{name}, {member.get_relation_display().lower()}" if member else name
+
+
+def _request_from_invitation(user, invitation: RepresentativeInvitation) -> None:
+    """BL-68: приглашённый представителем подтвердил «Да, это я» — заявка в «Доступ» с подсказкой на человека;
+    менеджер одобряет одним нажатием «Связать» (`grant`)."""
+    from organizations.auth import request_join
+
+    organization = invitation.organization
+    request_join(user, organization)
+    link, _ = UserPersonLink.objects.select_for_update().get_or_create(user=user)
+    if link.status == UserPersonLinkStatus.APPROVED and link.suggested_person_id == invitation.person_id:
+        return
+    link.suggested_person = invitation.person
+    link.matched_reasons = sorted({*(link.matched_reasons or []), "invited_by_representative"})
+    link.status = UserPersonLinkStatus.PENDING
+    link.user_comment = f"Пригласил(а) в Кабинете: {inviter_label(invitation)}"
+    link.user_comment_updated_at = timezone.now()
+    link.save()
+    audit(
+        organization,
+        user,
+        "access_invitation_requested",
+        "representative_invitation",
+        invitation.pk,
+        person=invitation.person_id,
+        user=user.pk,
+    )
 
 
 def decline_invitation(token: str, user) -> None:

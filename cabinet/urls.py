@@ -25,6 +25,12 @@ urlpatterns = [
         name="start-document-link",
     ),
     path("athletes/<int:athlete_id>/documents/", views.AthleteDocumentsView.as_view(), name="athlete-documents"),
+    path("athletes/<int:athlete_id>/invites/", views.AthleteInvitesView.as_view(), name="athlete-invites"),
+    path(
+        "athletes/<int:athlete_id>/invites/<int:invitation_id>/cancel/",
+        views.AthleteInviteCancelView.as_view(),
+        name="athlete-invite-cancel",
+    ),
     path("submissions/<int:submission_id>/link/", views.SubmissionFileLinkView.as_view(), name="submission-link"),
     path(
         "athletes/<int:athlete_id>/documents/<int:link_id>/link/",

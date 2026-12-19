@@ -22,6 +22,8 @@ export type AthleteDocuments = components["schemas"]["AthleteDocuments"];
 export type Submission = components["schemas"]["Submission"];
 export type FileLink = components["schemas"]["FileLink"];
 export type MyData = components["schemas"]["MyData"];
+export type Invites = components["schemas"]["Invites"];
+export type InviteResult = components["schemas"]["InviteResult"];
 export type DataChange = components["schemas"]["DataChange"];
 export type DataChangeRequest = components["schemas"]["DataChangeRequestRequest"];
 
@@ -95,6 +97,13 @@ export class CabinetApi {
   updateContacts = (body: { phone?: string; email?: string }) =>
     this.request<MyData>("PATCH", "/me/contacts/", { body });
   proposeChange = (body: DataChangeRequest) => this.request<MyData>("POST", "/me/changes/", { body });
+
+  /** «Пригласить представителя» (BL-68). */
+  invites = (athleteId: number) => this.request<Invites>("GET", `/athletes/${athleteId}/invites/`);
+  invite = (athleteId: number, body: { surname: string; name: string; middlename?: string; relation: string }) =>
+    this.request<InviteResult>("POST", `/athletes/${athleteId}/invites/`, { body });
+  cancelInvite = (athleteId: number, invitationId: number) =>
+    this.request<Invites>("POST", `/athletes/${athleteId}/invites/${invitationId}/cancel/`);
 
   private async request<T>(
     method: string,

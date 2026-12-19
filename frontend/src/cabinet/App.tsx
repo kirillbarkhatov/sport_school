@@ -21,6 +21,7 @@ import {
 import { Icon, type IconName } from "../shared/icons";
 import { FileViewer, type ViewerItem } from "../shared/FileViewer";
 import { MyDataSection } from "./MyData";
+import { InviteSection } from "./Invite";
 
 type Ctx = { api: CabinetApi; me: Me; setMe: (me: Me) => void };
 const CabinetContext = createContext<Ctx | null>(null);
@@ -240,6 +241,7 @@ export function AthleteScreen() {
   const { id } = useParams();
   const athleteId = Number(id);
   const [tab, setTab] = useState<"profile" | "documents" | "trainings" | "starts">("profile");
+  const [inviting, setInviting] = useState(false);
   useBackButton("/");
   const detail = useLoad<AthleteDetail>(() => api.athlete(athleteId), `athlete:${athleteId}`);
   const trainings = useLoad<Training[]>(() => api.trainings(athleteId), `trainings:${athleteId}`);
@@ -277,6 +279,13 @@ export function AthleteScreen() {
           <Row label="Клуб" value={a.club || "Клуб не указан"} />
           {a.former_clubs.length > 0 && <Row label="Бывшие клубы" value={a.former_clubs.join(", ")} />}
           <Row label="Представители" value={a.representatives.join(", ")} />
+          {inviting ? (
+            <InviteSection api={api} athleteId={athleteId} />
+          ) : (
+            <button className="cab-button cab-button-ghost" onClick={() => setInviting(true)}>
+              Пригласить представителя
+            </button>
+          )}
         </section>
       )}
       {tab === "documents" && <DocumentsTab athleteId={athleteId} />}

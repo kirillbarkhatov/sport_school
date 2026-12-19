@@ -60,6 +60,11 @@ def _accept(token: str, user) -> str:
         invitation = services.accept_invitation(token, user)
     except services.AccessError as exc:
         return str(exc)
+    if invitation.needs_approval:
+        return (
+            f"Спасибо! Заявка отправлена администратору «{invitation.organization.name}». "
+            "Доступ к сведениям о детях откроется после подтверждения."
+        )
     return (
         f"Готово: доступ к сведениям о детях в «{invitation.organization.name}» открыт. "
         "Кабинет откроется из меню бота, когда его включат."

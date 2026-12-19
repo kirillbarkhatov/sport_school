@@ -207,6 +207,149 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/athletes/{athlete_id}/invites/:
+    get:
+      operationId: cabinet_invites
+      description: '«Пригласить представителя» (BL-68): кто с доступом (роли), свои
+        приглашения, новое приглашение.'
+      summary: 'Доступ к спортсмену: роли и свои приглашения'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invites'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
+    post:
+      operationId: cabinet_invite_create
+      description: '«Пригласить представителя» (BL-68): кто с доступом (роли), свои
+        приглашения, новое приглашение.'
+      summary: 'Пригласить второго представителя: ссылка, после «Старт» — заявка администратору'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InviteRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InviteRequestRequest'
+        required: true
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/athletes/{athlete_id}/invites/{invitation_id}/cancel/:
+    post:
+      operationId: cabinet_invite_cancel
+      summary: Отменить своё приглашение
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: invitation_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invites'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
   /api/cabinet/v1/athletes/{athlete_id}/starts/:
     get:
       operationId: cabinet_athlete_starts
@@ -1081,6 +1224,121 @@ components:
       - fallback_url
       - file_name
       - url
+    InvitationItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        relation:
+          type: string
+        state:
+          allOf:
+          - $ref: '#/components/schemas/InvitationStateEnum'
+          description: 'accepted — заявка у администратора, active — доступ открыт
+
+
+            * `open` - open
+
+            * `accepted` - accepted
+
+            * `active` - active
+
+            * `expired` - expired
+
+            * `revoked` - revoked'
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - expires_at
+      - id
+      - name
+      - relation
+      - state
+    InvitationStateEnum:
+      enum:
+      - open
+      - accepted
+      - active
+      - expired
+      - revoked
+      type: string
+      description: '* `open` - open
+
+        * `accepted` - accepted
+
+        * `active` - active
+
+        * `expired` - expired
+
+        * `revoked` - revoked'
+    InviteRequestRequest:
+      type: object
+      properties:
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        middlename:
+          type: string
+          maxLength: 100
+        relation:
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+      - name
+      - relation
+      - surname
+    InviteResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        link:
+          type: string
+          description: Ссылка на бота со «Старт»; пересылается получателю
+        share_url:
+          type: string
+          description: t.me/share — кнопка «Поделиться»
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - expires_at
+      - id
+      - link
+      - share_url
+    Invites:
+      type: object
+      properties:
+        with_access:
+          type: array
+          items:
+            type: string
+          description: Роли с доступом, без имён
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitationItem'
+        relations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelationOption'
+        limit_left:
+          type: integer
+          description: Сколько приглашений ещё можно отправить за сутки
+      required:
+      - invitations
+      - limit_left
+      - relations
+      - with_access
     Me:
       type: object
       properties:
@@ -1148,6 +1406,16 @@ components:
       - name
       - phone
       - surname
+    RelationOption:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+      required:
+      - label
+      - value
     SelfData:
       type: object
       properties:

@@ -22,6 +22,8 @@ SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "DocumentChipStatusEnum": "cabinet.serializers.DOC_STATUSES",
         "SubmissionStatusEnum": "cabinet.serializers.SUBMISSION_STATUSES",
+        "InvitationStateEnum": "cabinet.serializers.INVITATION_STATES",
+        "StateEnum": "cabinet.serializers.STATES",
     },
 }
 

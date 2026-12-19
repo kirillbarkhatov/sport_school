@@ -73,6 +73,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/athletes/{athlete_id}/invites/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Доступ к спортсмену: роли и свои приглашения
+         * @description «Пригласить представителя» (BL-68): кто с доступом (роли), свои приглашения, новое приглашение.
+         */
+        get: operations["cabinet_invites"];
+        put?: never;
+        /**
+         * Пригласить второго представителя: ссылка, после «Старт» — заявка администратору
+         * @description «Пригласить представителя» (BL-68): кто с доступом (роли), свои приглашения, новое приглашение.
+         */
+        post: operations["cabinet_invite_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cabinet/v1/athletes/{athlete_id}/invites/{invitation_id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отменить своё приглашение */
+        post: operations["cabinet_invite_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cabinet/v1/athletes/{athlete_id}/starts/": {
         parameters: {
             query?: never;
@@ -456,6 +497,55 @@ export interface components {
             /** @description Та же ссылка через сервер (для pdf.js без CORS у хранилища) */
             fallback_url: string;
         };
+        InvitationItem: {
+            id: number;
+            name: string;
+            relation: string;
+            /**
+             * @description accepted — заявка у администратора, active — доступ открыт
+             *
+             *     * `open` - open
+             *     * `accepted` - accepted
+             *     * `active` - active
+             *     * `expired` - expired
+             *     * `revoked` - revoked
+             */
+            state: components["schemas"]["InvitationStateEnum"];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /**
+         * @description * `open` - open
+         *     * `accepted` - accepted
+         *     * `active` - active
+         *     * `expired` - expired
+         *     * `revoked` - revoked
+         * @enum {string}
+         */
+        InvitationStateEnum: "open" | "accepted" | "active" | "expired" | "revoked";
+        InviteRequestRequest: {
+            surname: string;
+            name: string;
+            middlename?: string;
+            relation: string;
+        };
+        InviteResult: {
+            id: number;
+            /** @description Ссылка на бота со «Старт»; пересылается получателю */
+            link: string;
+            /** @description t.me/share — кнопка «Поделиться» */
+            share_url: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        Invites: {
+            /** @description Роли с доступом, без имён */
+            with_access: string[];
+            invitations: components["schemas"]["InvitationItem"][];
+            relations: components["schemas"]["RelationOption"][];
+            /** @description Сколько приглашений ещё можно отправить за сутки */
+            limit_left: number;
+        };
         Me: {
             state: components["schemas"]["StateEnum"];
             profile: components["schemas"]["Profile"] | null;
@@ -479,6 +569,10 @@ export interface components {
             surname: string;
             phone: string;
             email: string;
+        };
+        RelationOption: {
+            value: string;
+            label: string;
         };
         SelfData: {
             surname: string;
@@ -835,6 +929,164 @@ export interface operations {
             };
             /** @description Нет доступа к данным (state ≠ ready) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_invites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invites"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_invite_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InviteRequestRequest"];
+                "multipart/form-data": components["schemas"]["InviteRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_invite_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invites"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

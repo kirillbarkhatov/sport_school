@@ -258,3 +258,46 @@ class DataChangeRequestSerializer(serializers.Serializer):
     middlename = serializers.CharField(required=False, allow_blank=True, max_length=200)
     date_of_birth = serializers.CharField(required=False, allow_blank=True, max_length=20)
     comment = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+# --- «Пригласить представителя» (BL-68) ------------------------------------------------------------------------
+
+
+INVITATION_STATES = ["open", "accepted", "active", "expired", "revoked"]
+
+
+class InvitationItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    relation = serializers.CharField()
+    state = serializers.ChoiceField(
+        choices=INVITATION_STATES,
+        help_text="accepted — заявка у администратора, active — доступ открыт",
+    )
+    expires_at = serializers.DateTimeField()
+
+
+class RelationOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class InvitesSerializer(serializers.Serializer):
+    with_access = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")
+    invitations = InvitationItemSerializer(many=True)
+    relations = RelationOptionSerializer(many=True)
+    limit_left = serializers.IntegerField(help_text="Сколько приглашений ещё можно отправить за сутки")
+
+
+class InviteRequestSerializer(serializers.Serializer):
+    surname = serializers.CharField(max_length=100)
+    name = serializers.CharField(max_length=100)
+    middlename = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    relation = serializers.CharField(max_length=50)
+
+
+class InviteResultSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    link = serializers.CharField(help_text="Ссылка на бота со «Старт»; пересылается получателю")
+    share_url = serializers.CharField(help_text="t.me/share — кнопка «Поделиться»")
+    expires_at = serializers.DateTimeField()

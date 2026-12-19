@@ -389,3 +389,49 @@ describe("Кабинет: мои данные (BL-67)", () => {
     expect(JSON.parse(String(post.init!.body))).toMatchObject({ athlete_id: 7, date_of_birth: "2015-04-05" });
   });
 });
+
+describe("Кабинет: пригласить представителя (BL-68)", () => {
+  it("ФИО и роль → ссылка и «Поделиться», отмена приглашения", async () => {
+    const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: ["мама"], photo_url: "" };
+    const empty = { with_access: ["мама"], invitations: [], relations: [{ value: "grandmother", label: "Бабушка" }], limit_left: 5 };
+    const invited = {
+      ...empty,
+      invitations: [{ id: 3, name: "Вера Бабушкина", relation: "бабушка", state: "open", expires_at: "2026-12-26T10:00:00Z" }],
+      limit_left: 4,
+    };
+    let current: unknown = empty;
+    const { impl, calls } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /athletes/7/": () => ({ status: 200, body: detail }),
+      "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
+      "GET /athletes/7/invites/": () => ({ status: 200, body: current }),
+      "POST /athletes/7/invites/": () => {
+        current = invited;
+        return {
+          status: 200,
+          body: { id: 3, link: "https://t.me/synthetic_bot?start=inv_x", share_url: "https://t.me/share/url?url=x", expires_at: "2026-12-26T10:00:00Z" },
+        };
+      },
+      "POST /athletes/7/invites/3/cancel/": () => ({ status: 200, body: { ...invited, invitations: [{ ...invited.invitations[0], state: "revoked" }] } }),
+    });
+    const openTelegramLink = vi.fn();
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: "init", openTelegramLink, themeParams: {} } };
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    fireEvent.click(await screen.findByRole("button", { name: "Пригласить представителя" }));
+    const section = await screen.findByTestId("invite");
+    expect(within(section).getByText("Доступ есть: мама")).toBeInTheDocument();
+    fireEvent.change(within(section).getByLabelText("Фамилия"), { target: { value: "Бабушкина" } });
+    fireEvent.change(within(section).getByLabelText("Имя"), { target: { value: "Вера" } });
+    fireEvent.change(within(section).getByLabelText("Кем приходится спортсмену"), { target: { value: "grandmother" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Получить ссылку" }));
+    expect(await within(section).findByDisplayValue("https://t.me/synthetic_bot?start=inv_x")).toBeInTheDocument();
+    const post = calls.find((c) => c.init?.method === "POST" && c.url.endsWith("/invites/"))!;
+    expect(JSON.parse(String(post.init!.body))).toEqual({ surname: "Бабушкина", name: "Вера", middlename: "", relation: "grandmother" });
+    fireEvent.click(within(section).getByRole("button", { name: "Поделиться в Telegram" }));
+    expect(openTelegramLink).toHaveBeenCalledWith("https://t.me/share/url?url=x");
+    fireEvent.click(await within(section).findByRole("button", { name: "Отменить приглашение: Вера Бабушкина" }));
+    expect(await within(section).findByText("отменено")).toBeInTheDocument();
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+  });
+});

@@ -53,6 +53,12 @@ class RepresentativeInvitation(OrgOwned):
         verbose_name="Отменил",
     )
     revoke_reason = models.CharField("Причина отмены", max_length=64, blank=True)
+    needs_approval = models.BooleanField(
+        "Нужно одобрение менеджера",
+        default=False,
+        db_default=False,  # старый код во время выката вставляет строки без этого поля
+        help_text="Пригласил представитель из Кабинета (BL-68): «Да, это я» — заявка в «Доступ», а не доступ сразу",
+    )
 
     class Meta:
         verbose_name = "Приглашение представителя"
