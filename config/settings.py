@@ -95,6 +95,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "organizations.context.OrganizationMiddleware",
     "organizations.alumni.HistoryReadOnlyMiddleware",  # выпускники: только просмотр истории (R2-5)
+    "users.site_access.SiteAccessMiddleware",  # BL-59: сайт — только суперпользователь и owner/admin/manager
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -373,7 +374,10 @@ ONLINE_RESULTS_TELEGRAM_PUBLISH_MIN_INTERVAL_SEC = float(
     os.getenv("ONLINE_RESULTS_TELEGRAM_PUBLISH_MIN_INTERVAL_SEC", "2.0")
 )
 
-LOGIN_URL = "users:login_page"
+LOGIN_URL = "users:site_login"  # BL-59
+# BL-58: кабинет менеджера /manage/ — менеджеры после входа попадают туда, прежний интерфейс для них закрыт
+SITE_STAFF_ONLY = os.getenv("SITE_STAFF_ONLY", "True").lower() in ("1", "true", "yes")  # BL-59
+MANAGE_APP_ENABLED = os.getenv("MANAGE_APP_ENABLED", "False").lower() in ("1", "true", "yes")
 LOGIN_REDIRECT_URL = "school:index"
 LOGOUT_REDIRECT_URL = "users:login_page"
 

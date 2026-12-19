@@ -64,6 +64,16 @@
                         Документы сезона
                     </a>
                     {% if user.is_superuser %}
+                    <a class="nav-link d-flex align-items-center gap-2" href="/manage/">
+                        <i class="bi bi-window-stack"></i>
+                        Кабинет менеджера
+                    </a>
+                    <a class="nav-link d-flex align-items-center gap-2" href="{% url 'users:site_profile' %}">
+                        <i class="bi bi-person-gear"></i>
+                        Профиль и пароль
+                    </a>
+                    {% endif %}
+                    {% if user.is_superuser %}
                     <a class="nav-link d-flex align-items-center gap-2 {% if path|starts_with:'/documents/review' %}active{% endif %}" href="{% url 'document_review:list' %}">
                         <i class="bi bi-inbox"></i>
                         Документы на проверку
@@ -139,8 +149,8 @@
                         </button>
                     </form>
                 {% else %}
-                    <a class="btn btn-primary w-100" href="{% url 'users:login_page' %}">
-                        Войти через Telegram
+                    <a class="btn btn-primary w-100" href="{% url 'users:site_login' %}">
+                        Войти
                     </a>
                 {% endif %}
             </div>

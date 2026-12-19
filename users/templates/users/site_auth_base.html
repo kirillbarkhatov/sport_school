@@ -1,0 +1,18 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Канаев Ски Клаб{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/site-auth.css' %}">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4 3 11l6 2 2 6 3-4 5 4z"/><path d="m9 13 8-6"/></symbol>
+  <symbol id="i-ski" viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="2"/><path d="M5 21 21 13M8 14l4-3 3 3-3 4M12 11l-2-3 4-1"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+</svg>
+{% block body %}{% endblock %}
+</body>
+</html>

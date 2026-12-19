@@ -79,7 +79,7 @@ def _bot_start(tg_id, token):
 
 
 def _login_page_token(client):
-    client.get(reverse("users:login_page"))
+    client.get(reverse("users:site_login"))
     return client.session["telegram_token"]
 
 

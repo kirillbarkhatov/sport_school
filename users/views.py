@@ -98,7 +98,18 @@ class LoginPageView(TemplateView):
         return None
 
     def get(self, request, *args, **kwargs):
-        """Сохраняем целевую страницу перед отображением формы входа."""
+        """BL-59: страница входа переехала на /login/; ссылки на старый адрес ведут туда же."""
+        from urllib.parse import urlencode
+
+        next_url = request.GET.get("next")
+        target = reverse("users:site_login")
+        if next_url and url_has_allowed_host_and_scheme(
+            url=next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        ):
+            target += "?" + urlencode({"next": next_url})
+        return redirect(target)
+
+    def _legacy_get(self, request, *args, **kwargs):
         next_url = request.GET.get("next")
         if next_url and url_has_allowed_host_and_scheme(
             url=next_url,
@@ -169,9 +180,8 @@ class LoginPageView(TemplateView):
         return token
 
     def _notify_debug(self, info: dict) -> None:
-        print(f"[LOGIN DEBUG] {info}")
-
-        logger.info("Login page opened: %s", info)
+        # BL-59: токен входа и ссылку в журнал не пишем
+        logger.debug("Login page opened: authenticated=%s", info.get("authenticated"))
 
 
 class AwaitingApprovalView(LoginRequiredMixin, TemplateView):
