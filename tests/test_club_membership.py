@@ -159,6 +159,7 @@ def test_active_member_ids(org, club):
 EXPECTED_ATHLETE_RELATIONS = {
     "cabinet.documentsubmission.athlete",
     "school.athletedocument.athlete",
+    "school.athleteexternallink.athlete",
     "school.campenrollment.athlete",
     "school.classenrollment.athlete",
     "school.clubmembership.athlete",

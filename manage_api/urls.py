@@ -12,6 +12,7 @@ urlpatterns = [
     path("options/", views.OptionsView.as_view(), name="options"),
     path("athletes/", views.AthleteCreateView.as_view(), name="athlete-create"),
     path("athletes/similar/", views.SimilarView.as_view(), name="athlete-similar"),
+    path("athletes/search/", views.AthleteSearchView.as_view(), name="athlete-search"),
     path("athletes/<int:athlete_id>/", views.AthleteView.as_view(), name="athlete"),
     path("athletes/<int:athlete_id>/edit/", views.AthleteUpdateView.as_view(), name="athlete-update"),
     path("athletes/<int:athlete_id>/leave/", views.LeaveView.as_view(), name="athlete-leave"),

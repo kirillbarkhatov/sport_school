@@ -497,6 +497,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/manage/v1/athletes/search/:
+    get:
+      operationId: search_athletes
+      description: '«Добавить спортсмена» → «Найдено в базе»: карточки, федерации,
+        трансляции (BL-64).'
+      parameters:
+      - in: query
+        name: date_of_birth
+        schema:
+          type: string
+        description: ГГГГ-ММ-ДД
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: surname
+        schema:
+          type: string
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteSearch'
+          description: ''
   /api/manage/v1/athletes/similar/:
     get:
       operationId: similar_athletes
@@ -1371,6 +1402,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Representative'
+        external:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalLink'
+          description: Связанные спортсмены федераций (BL-64)
         season_documents:
           type: array
           items:
@@ -1395,6 +1431,7 @@ components:
       - date_of_birth
       - documents
       - duplicate
+      - external
       - first_season
       - first_season_label
       - former_clubs
@@ -1470,6 +1507,25 @@ components:
             type: integer
       required:
       - athlete_ids
+    AthleteSearch:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundCard'
+        federation:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundFederation'
+        live:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundLive'
+      required:
+      - cards
+      - federation
+      - live
     AthleteState:
       type: object
       properties:
@@ -1537,6 +1593,11 @@ components:
           type: array
           items:
             type: integer
+        external_athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: Спортсмен федерации — связь сохраняется при создании (BL-64)
     Attendance:
       type: object
       properties:
@@ -1893,6 +1954,27 @@ components:
       - id
       - name
       - upcoming
+    ExternalLink:
+      type: object
+      properties:
+        id:
+          type: integer
+        source:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        profile_url:
+          type: string
+      required:
+      - birth_year
+      - full_name
+      - id
+      - profile_url
+      - source
     Features:
       type: object
       properties:
@@ -1988,6 +2070,116 @@ components:
       - left
       - name
       - needs_close
+    FoundCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        club:
+          type: string
+        status:
+          $ref: '#/components/schemas/FoundCardStatusEnum'
+        same_birth:
+          type: boolean
+      required:
+      - club
+      - date_of_birth
+      - id
+      - name
+      - same_birth
+      - status
+    FoundCardStatusEnum:
+      enum:
+      - member
+      - former
+      - external
+      - no_club
+      type: string
+      description: '* `member` - member
+
+        * `former` - former
+
+        * `external` - external
+
+        * `no_club` - no_club'
+    FoundFederation:
+      type: object
+      properties:
+        id:
+          type: integer
+        source:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        gender:
+          type: string
+        team:
+          type: string
+        region:
+          type: string
+        profile_url:
+          type: string
+        starts:
+          type: integer
+        last_start:
+          type:
+          - string
+          - 'null'
+          format: date
+        linked_athlete_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - birth_year
+      - full_name
+      - gender
+      - id
+      - last_start
+      - linked_athlete_ids
+      - profile_url
+      - region
+      - source
+      - starts
+      - team
+    FoundLive:
+      type: object
+      properties:
+        event_id:
+          type: integer
+        event:
+          type: string
+        date:
+          type: string
+        group:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        club:
+          type: string
+      required:
+      - birth_year
+      - club
+      - date
+      - event
+      - event_id
+      - full_name
+      - group
     GenderEnum:
       enum:
       - male
@@ -2309,6 +2501,11 @@ components:
           type: array
           items:
             type: integer
+        external_athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: Спортсмен федерации — связь сохраняется при создании (BL-64)
     PatchedDocumentUpdateRequest:
       type: object
       properties:

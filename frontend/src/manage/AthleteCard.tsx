@@ -380,6 +380,25 @@ function MainTab({ card, editable, onGiveAccess }: { card: AthleteCard; editable
           <span>{card.former_clubs.join(", ")}</span>
         </>
       )}
+      {card.external.length > 0 && (
+        <>
+          <span>В федерациях</span>
+          <span>
+            {card.external.map((e) => (
+              <span key={e.id} style={{ display: "block" }}>
+                {/^https?:\/\//.test(e.profile_url) ? (
+                  <a href={e.profile_url} target="_blank" rel="noreferrer noopener">
+                    {e.full_name}
+                  </a>
+                ) : (
+                  e.full_name
+                )}
+                <span className="muted"> · {e.source}{e.birth_year ? `, ${e.birth_year}` : ""}</span>
+              </span>
+            ))}
+          </span>
+        </>
+      )}
       <span>Представители</span>
       <span>
         {card.representatives.length === 0 && "—"}

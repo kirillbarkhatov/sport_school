@@ -102,6 +102,14 @@ class GroupRefSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+class ExternalLinkSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    source = serializers.CharField()
+    full_name = serializers.CharField()
+    birth_year = serializers.IntegerField(allow_null=True)
+    profile_url = serializers.CharField()
+
+
 class RepresentativeSerializer(serializers.Serializer):
     person_id = serializers.IntegerField()
     name = serializers.CharField()
@@ -191,6 +199,7 @@ class AthleteCardSerializer(serializers.Serializer):
     former_clubs = serializers.ListField(child=serializers.CharField())
     photo_url = serializers.CharField()
     representatives = RepresentativeSerializer(many=True)
+    external = ExternalLinkSerializer(many=True, help_text="Связанные спортсмены федераций (BL-64)")
     season_documents = DocCellSerializer(many=True)
     documents = AthleteDocumentSerializer(many=True)
     periods = PeriodSerializer(many=True)
@@ -229,6 +238,45 @@ class OptionsSerializer(serializers.Serializer):
     max_document_mb = serializers.IntegerField()
 
 
+class FoundCardSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    club = serializers.CharField()
+    status = serializers.ChoiceField(choices=["member", "former", "external", "no_club"])
+    same_birth = serializers.BooleanField()
+
+
+class FoundFederationSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    source = serializers.CharField()
+    full_name = serializers.CharField()
+    birth_year = serializers.IntegerField(allow_null=True)
+    gender = serializers.CharField()
+    team = serializers.CharField()
+    region = serializers.CharField()
+    profile_url = serializers.CharField()
+    starts = serializers.IntegerField()
+    last_start = serializers.DateField(allow_null=True)
+    linked_athlete_ids = serializers.ListField(child=serializers.IntegerField())
+
+
+class FoundLiveSerializer(serializers.Serializer):
+    event_id = serializers.IntegerField()
+    event = serializers.CharField()
+    date = serializers.CharField()
+    group = serializers.CharField()
+    full_name = serializers.CharField()
+    birth_year = serializers.IntegerField(allow_null=True)
+    club = serializers.CharField()
+
+
+class AthleteSearchSerializer(serializers.Serializer):
+    cards = FoundCardSerializer(many=True)
+    federation = FoundFederationSerializer(many=True)
+    live = FoundLiveSerializer(many=True)
+
+
 class SimilarAthleteSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -247,6 +295,9 @@ class AthleteWriteSerializer(serializers.Serializer):
     rank = serializers.CharField(max_length=50, required=False, allow_blank=True)
     first_season = serializers.CharField(max_length=9, required=False, allow_blank=True)
     group_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    external_athlete_id = serializers.IntegerField(
+        required=False, allow_null=True, help_text="Спортсмен федерации — связь сохраняется при создании (BL-64)"
+    )
 
 
 class AthleteStateSerializer(serializers.Serializer):

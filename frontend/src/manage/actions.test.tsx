@@ -243,12 +243,21 @@ describe("кабинет менеджера: действия", () => {
     await api.leave(1);
   });
 
-  it("новый спортсмен: подсказка похожих карточек", async () => {
-    const calls: string[] = [];
-    const fetchImpl = vi.fn(async (url: string) => {
-      calls.push(url);
-      const data = url.includes("/similar/")
-        ? [{ id: 9, name: "Альфова Синтетик", date_of_birth: "2014-02-03", club: "Тестовый клуб", is_member: true, same_birth: true }]
+  it("новый спортсмен: поиск в базе и карточка со спортсменом федерации", async () => {
+    const calls: { url: string; body?: string }[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body as string | undefined });
+      const data = url.includes("/athletes/search/")
+        ? {
+            cards: [{ id: 9, name: "Альфова Синтетик", date_of_birth: "2014-02-03", club: "Тестовый клуб", status: "former", same_birth: true }],
+            federation: [
+              {
+                id: 77, source: "Тестовая федерация", full_name: "Альфова Синтетика", birth_year: 2014, gender: "female",
+                team: "Команда", region: "Регион", profile_url: "", starts: 3, last_start: "2026-02-01", linked_athlete_ids: [],
+              },
+            ],
+            live: [],
+          }
         : url.includes("/me/")
           ? me
           : url.includes("/options/")
@@ -264,7 +273,14 @@ describe("кабинет менеджера: действия", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Добавить спортсмена" }));
     const dialog = await screen.findByRole("dialog", { name: "Новый спортсмен" });
     fireEvent.change(within(dialog).getByLabelText("Фамилия"), { target: { value: "Альфова" } });
-    expect(await within(dialog).findByText(/та же дата рождения/, {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(calls.some((u) => u.includes("/athletes/similar/?surname="))).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    const region = await within(dialog).findByRole("region", { name: "Найдено в базе" });
+    expect(within(region).getByText(/та же дата рождения/)).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: "Вернуть в состав" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("/athletes/search/?surname="))).toBe(true);
+    fireEvent.click(within(region).getByRole("button", { name: "Создать карточку" }));
+    const form = await screen.findByRole("dialog", { name: "Новый спортсмен" });
+    expect(within(form).getByLabelText("Фамилия")).toHaveValue("Альфова");
+    expect(within(form).getByRole("radio", { name: "Женский" })).toHaveAttribute("aria-checked", "true");
   });
 });

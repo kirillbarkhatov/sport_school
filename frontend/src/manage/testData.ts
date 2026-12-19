@@ -114,5 +114,6 @@ export const card: AthleteCard = {
     },
   ],
   journal: [{ at: "2026-12-19T10:00:00Z", action: "club_membership_open", text: "Открыт период в клубе", actor: "" }],
+  external: [],
   duplicate: false,
 };

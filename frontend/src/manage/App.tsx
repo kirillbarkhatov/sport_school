@@ -8,7 +8,6 @@ import { RosterPage } from "./Roster";
 import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
 import { AccessPage, ReviewPage } from "./Staff";
 import { CoachPage } from "./Coach";
-import { Select } from "./Select";
 
 type Theme = "auto" | "light" | "dark";
 const THEME_KEY = "manage-theme"; // только оформление, без данных
@@ -32,7 +31,7 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
       .me()
       .then((data) => {
         setMe(data);
-        setSeason(data.current_season.value);
+        setSeason(data.current_season.value);  // BL-64: только текущий состав, выбор сезона убран
       })
       .catch((e: unknown) => setError(e instanceof ManageApiError ? e.message : "Не удалось загрузить"));
   }, [api]);
@@ -59,12 +58,6 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
   if (error) return <main><div className="err" role="alert">{error}</div></main>;
   if (!value || !me) return <div className="loading">Загрузка…</div>;
 
-  const seasonOptions = me.seasons.map((s, i) => ({
-    value: s.value,
-    label: i === 0 ? `Текущий сезон ${s.label}` : `Сезон ${s.label}`,
-    hint: i === 0 ? "" : "просмотр",
-  }));
-
   return (
     <Ctx.Provider value={value}>
       <header>
@@ -72,9 +65,6 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           <div className="brand">
             <span className="logo"><Icon name="ski" /></span>
             {me.organization.name}
-          </div>
-          <div style={{ width: 240 }} className="season-select">
-            <Select label="Сезон" options={seasonOptions} value={season} onChange={setSeason} searchable={false} />
           </div>
           <span className="sp" />
           <button
@@ -129,7 +119,6 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
         </nav>
       </header>
       <main>
-        {value.readOnly && <div className="banner">Сезон {seasons(me, season)} — только просмотр</div>}
         {me.features.coach_only ? (
           <Routes>
             <Route path="*" element={<CoachPage />} />
@@ -181,7 +170,4 @@ function FormerRoute() {
   );
 }
 
-function seasons(me: Me, value: string) {
-  return me.seasons.find((s) => s.value === value)?.label ?? value;
-}
 

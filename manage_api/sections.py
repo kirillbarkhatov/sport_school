@@ -121,7 +121,6 @@ def former(organization) -> list[dict]:
     if not own:
         return []
     club = own[0]
-    recent = {seasons.current_season(), seasons.shift(seasons.current_season(), -1)}
     current_ids = set(
         Athlete.objects.filter(
             organization=organization,
@@ -135,7 +134,8 @@ def former(organization) -> list[dict]:
         .filter(
             Q(person__club=club)
             | Q(groups_athletes__isnull=False)
-            | Q(club_memberships__club=club, club_memberships__season_to__in=recent)
+            # BL-64: «Бывшие» — все с закрытым периодом в клубе, без ограничения сезоном
+            | Q(club_memberships__club=club)
         )
         .exclude(pk__in=current_ids)
         .select_related("person")

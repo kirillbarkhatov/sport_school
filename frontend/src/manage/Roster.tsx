@@ -3,7 +3,7 @@ import { cached, remember } from "./cache";
 import { useNavigate, useParams } from "react-router";
 import type { DocCell, Roster, RosterRow } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
-import { AthleteForm } from "./Dialogs";
+import { AddAthleteDialog } from "./AddAthlete";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { Icon } from "../shared/icons";
 import { matches } from "./filters";
@@ -69,7 +69,7 @@ export function RosterPage() {
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>Состав {data.season_label}</h1>
+        <h1 style={{ margin: 0 }}>Состав</h1>
         {!readOnly && (
           <button type="button" className="btn pri" onClick={() => setCreating(true)}>
             <Icon name="plus" />
@@ -114,7 +114,7 @@ export function RosterPage() {
         />
       )}
       {creating && (
-        <AthleteForm
+        <AddAthleteDialog
           onClose={() => setCreating(false)}
           onOpen={(athleteId) => {
             setCreating(false);

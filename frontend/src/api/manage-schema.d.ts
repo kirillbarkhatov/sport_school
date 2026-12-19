@@ -224,6 +224,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/athletes/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Добавить спортсмена» → «Найдено в базе»: карточки, федерации, трансляции (BL-64). */
+        get: operations["search_athletes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/similar/": {
         parameters: {
             query?: never;
@@ -660,6 +677,8 @@ export interface components {
             former_clubs: string[];
             photo_url: string;
             representatives: components["schemas"]["Representative"][];
+            /** @description Связанные спортсмены федераций (BL-64) */
+            external: components["schemas"]["ExternalLink"][];
             season_documents: components["schemas"]["DocCell"][];
             documents: components["schemas"]["AthleteDocument"][];
             periods: components["schemas"]["Period"][];
@@ -687,6 +706,11 @@ export interface components {
         AthleteIdsRequest: {
             athlete_ids: number[];
         };
+        AthleteSearch: {
+            cards: components["schemas"]["FoundCard"][];
+            federation: components["schemas"]["FoundFederation"][];
+            live: components["schemas"]["FoundLive"][];
+        };
         AthleteState: {
             surname?: string;
             name?: string;
@@ -713,6 +737,8 @@ export interface components {
             rank?: string;
             first_season?: string;
             group_ids?: number[];
+            /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
+            external_athlete_id?: number | null;
         };
         Attendance: {
             athlete_id: number;
@@ -858,6 +884,13 @@ export interface components {
             entries: number;
             upcoming: boolean;
         };
+        ExternalLink: {
+            id: number;
+            source: string;
+            full_name: string;
+            birth_year: number | null;
+            profile_url: string;
+        };
         Features: {
             /** @description Ссылка «Прежний интерфейс сайта» — только суперпользователю */
             legacy_site: boolean;
@@ -897,6 +930,46 @@ export interface components {
             club_mark: boolean;
             /** @description Остались группы или отметка клуба */
             needs_close: boolean;
+        };
+        FoundCard: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            club: string;
+            status: components["schemas"]["FoundCardStatusEnum"];
+            same_birth: boolean;
+        };
+        /**
+         * @description * `member` - member
+         *     * `former` - former
+         *     * `external` - external
+         *     * `no_club` - no_club
+         * @enum {string}
+         */
+        FoundCardStatusEnum: "member" | "former" | "external" | "no_club";
+        FoundFederation: {
+            id: number;
+            source: string;
+            full_name: string;
+            birth_year: number | null;
+            gender: string;
+            team: string;
+            region: string;
+            profile_url: string;
+            starts: number;
+            /** Format: date */
+            last_start: string | null;
+            linked_athlete_ids: number[];
+        };
+        FoundLive: {
+            event_id: number;
+            event: string;
+            date: string;
+            group: string;
+            full_name: string;
+            birth_year: number | null;
+            club: string;
         };
         /**
          * @description * `male` - male
@@ -1025,6 +1098,8 @@ export interface components {
             rank?: string;
             first_season?: string;
             group_ids?: number[];
+            /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
+            external_athlete_id?: number | null;
         };
         PatchedDocumentUpdateRequest: {
             /** Format: date */
@@ -1740,6 +1815,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    search_athletes: {
+        parameters: {
+            query: {
+                /** @description ГГГГ-ММ-ДД */
+                date_of_birth?: string;
+                name?: string;
+                surname: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteSearch"];
                 };
             };
         };

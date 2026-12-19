@@ -34,6 +34,7 @@ ACTION_LABELS = {
     "manage_document_make_current": "Документ сделан действующим",
     "access_granted": "Представителю выдан доступ",
     "access_family_created": "Создана семья",
+    "manage_external_link": "Связан со спортсменом федерации",
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",
@@ -279,6 +280,16 @@ def athlete_card(athlete, organization, *, today: dt.date | None = None) -> dict
         "former_clubs": clubs.former_clubs(athlete),
         "photo_url": photo_url(athlete),
         "representatives": representatives(athlete),
+        "external": [
+            {
+                "id": link.external_athlete.pk,
+                "source": link.external_athlete.source.name,
+                "full_name": link.external_athlete.full_name,
+                "birth_year": link.external_athlete.birth_year,
+                "profile_url": link.external_athlete.profile_url,
+            }
+            for link in athlete.external_links.select_related("external_athlete__source").order_by("pk")
+        ],
         "season_documents": [doc_payload(t, actual.get((athlete.pk, t)), today) for t in DOC_TYPES],
         "documents": athlete_documents(athlete, today),
         "periods": [

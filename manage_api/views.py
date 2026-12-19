@@ -43,7 +43,7 @@ from school.models import (
 from users import site_access
 from users.models import UserPersonLink
 
-from . import actions, coach, exports, files, sections, staff
+from . import actions, coach, exports, files, search, sections, staff
 from . import roster as builders
 from . import serializers as s
 from .permissions import IsClubStaff, IsCoachView, IsSiteUser, organization_of
@@ -245,6 +245,29 @@ class SimilarView(ManageView):
                 }
                 for a in found
             ]
+        )
+
+
+class AthleteSearchView(ManageView):
+    """«Добавить спортсмена» → «Найдено в базе»: карточки, федерации, трансляции (BL-64)."""
+
+    @extend_schema(
+        operation_id="search_athletes",
+        parameters=[
+            OpenApiParameter("surname", str, required=True),
+            OpenApiParameter("name", str),
+            OpenApiParameter("date_of_birth", str, description="ГГГГ-ММ-ДД"),
+        ],
+        responses={200: s.AthleteSearchSerializer},
+    )
+    def get(self, request):
+        q = request.query_params
+        surname = (q.get("surname") or "").strip()
+        if len(surname) < 2:
+            return Response({"cards": [], "federation": [], "live": []})
+        born = parse_date(q.get("date_of_birth") or "") if q.get("date_of_birth") else None
+        return Response(
+            search.search(self.organization, surname=surname, name=(q.get("name") or "").strip(), born=born)
         )
 
 

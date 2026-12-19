@@ -12,6 +12,8 @@ export type DocCell = Schemas["DocCell"];
 export type AthleteCard = Schemas["AthleteCard"];
 export type Options = Schemas["Options"];
 export type SimilarAthlete = Schemas["SimilarAthlete"];
+export type AthleteSearch = Schemas["AthleteSearch"];
+export type FoundFederation = Schemas["FoundFederation"];
 export type AthleteWrite = Schemas["AthleteWriteRequest"];
 export type AthleteUpdateResult = Schemas["AthleteUpdateResult"];
 export type LeaveResult = Schemas["LeaveResult"];
@@ -113,6 +115,14 @@ export class ManageApi {
     if (params.date_of_birth) q.set("date_of_birth", params.date_of_birth);
     if (params.exclude) q.set("exclude", String(params.exclude));
     return this.request<SimilarAthlete[]>("GET", `/athletes/similar/?${q.toString()}`);
+  }
+
+  searchAthletes(params: { surname: string; name?: string; date_of_birth?: string | null }) {
+    const q = new URLSearchParams();
+    q.set("surname", params.surname);
+    if (params.name) q.set("name", params.name);
+    if (params.date_of_birth) q.set("date_of_birth", params.date_of_birth);
+    return this.request<AthleteSearch>("GET", `/athletes/search/?${q.toString()}`);
   }
 
   createAthlete(data: AthleteWrite) {
