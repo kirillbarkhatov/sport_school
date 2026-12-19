@@ -57,6 +57,29 @@ def live_shell(request):
 
 @require_GET
 @never_cache
+def manage_shell(request):
+    """Кабинет менеджера (BL-58): третья страница сборки. Только сотрудникам — политику проверяет
+    `users.site_access.SiteAccessMiddleware`; анонимный — на вход. CSRF-cookie для запросов API."""
+    from django.middleware.csrf import get_token
+    from django.shortcuts import redirect
+
+    from users import site_access
+
+    if not request.user.is_authenticated:
+        return redirect("/login/?next=/manage/")
+    if not site_access.can_use_site(request.user, getattr(request, "organization", None)):
+        return site_access.staff_only_response(request)
+    content = _page_html("manage.html")
+    if content is None:
+        return HttpResponse("Кабинет менеджера не собран.", status=503, content_type="text/plain; charset=utf-8")
+    get_token(request)
+    response = HttpResponse(content, content_type="text/html; charset=utf-8")
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@require_GET
+@never_cache
 def cabinet_shell(request):
     content = _page_html("cabinet.html")
     if content is None:

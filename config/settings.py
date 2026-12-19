@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "access",
     "consents",
     "cabinet",
+    "manage_api",  # BL-58: кабинет менеджера
 ]
 
 MIDDLEWARE = [

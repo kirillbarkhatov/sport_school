@@ -1,0 +1,574 @@
+openapi: 3.1.0
+info:
+  title: Кабинет менеджера клуба — API
+  version: 1.0.0
+  description: Сессия Django и CSRF (X-CSRFToken). Права — суперпользователь или роль
+    owner/admin/manager. Данные — только организации адреса; чужой спортсмен — 404.
+    Ответы не кэшируются (no-store).
+paths:
+  /api/manage/v1/athletes/{athlete_id}/:
+    get:
+      operationId: athlete
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Не найден
+  /api/manage/v1/me/:
+    get:
+      operationId: me
+      tags:
+      - me
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/roster/:
+    get:
+      operationId: roster
+      parameters:
+      - in: query
+        name: season
+        schema:
+          type: string
+        description: 2026-2027; по умолчанию — текущий
+      tags:
+      - roster
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Roster'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+components:
+  schemas:
+    AthleteCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          type: string
+        age_group:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupRef'
+        rank:
+          type: string
+        first_season:
+          type: string
+        first_season_label:
+          type: string
+        club:
+          type: string
+        is_member:
+          type: boolean
+        former_clubs:
+          type: array
+          items:
+            type: string
+        photo_url:
+          type: string
+        representatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/Representative'
+        season_documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocCell'
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AthleteDocument'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/Period'
+        journal:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalEntry'
+        duplicate:
+          type: boolean
+      required:
+      - age_group
+      - club
+      - date_of_birth
+      - documents
+      - duplicate
+      - first_season
+      - first_season_label
+      - former_clubs
+      - gender
+      - groups
+      - id
+      - is_member
+      - journal
+      - middlename
+      - name
+      - periods
+      - photo_url
+      - rank
+      - representatives
+      - season_documents
+      - surname
+    AthleteDocument:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        label:
+          type: string
+        is_actual:
+          type: boolean
+        status:
+          type: string
+        text:
+          type: string
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        issued_at:
+          type:
+          - string
+          - 'null'
+          format: date
+        has_file:
+          type: boolean
+        file_name:
+          type: string
+        paper_original:
+          type: boolean
+        comment:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - comment
+      - created_at
+      - file_name
+      - has_file
+      - id
+      - is_actual
+      - issued_at
+      - label
+      - paper_original
+      - status
+      - text
+      - type
+      - valid_until
+    DocCell:
+      type: object
+      properties:
+        type:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        text:
+          type: string
+          description: Статус словами
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+        link_id:
+          type:
+          - integer
+          - 'null'
+          description: Действующий документ (строка AthleteDocument)
+        has_file:
+          type: boolean
+        paper_original:
+          type: boolean
+      required:
+      - has_file
+      - label
+      - link_id
+      - paper_original
+      - status
+      - text
+      - type
+      - valid_until
+    DocSummary:
+      type: object
+      properties:
+        type:
+          type: string
+        label:
+          type: string
+        ok:
+          type: integer
+        expiring:
+          type: integer
+        expired:
+          type: integer
+        missing:
+          type: integer
+        no_date:
+          type: integer
+      required:
+      - expired
+      - expiring
+      - label
+      - missing
+      - no_date
+      - ok
+      - type
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    Features:
+      type: object
+      properties:
+        legacy_site:
+          type: boolean
+          description: Ссылка «Прежний интерфейс сайта» — только суперпользователю
+        coach_view:
+          type: boolean
+        roster_transfer:
+          type: boolean
+          description: «Перенос состава» — 1 сентября – 31 октября
+        file_delete:
+          type: boolean
+          description: Удаление файлов включает владелец
+      required:
+      - coach_view
+      - file_delete
+      - legacy_site
+      - roster_transfer
+    GroupRef:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    JournalEntry:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        action:
+          type: string
+        text:
+          type: string
+        actor:
+          type: string
+      required:
+      - action
+      - actor
+      - at
+      - text
+    Me:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/MeUser'
+        organization:
+          $ref: '#/components/schemas/MeOrganization'
+        current_season:
+          $ref: '#/components/schemas/Season'
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Season'
+        features:
+          $ref: '#/components/schemas/Features'
+      required:
+      - current_season
+      - features
+      - organization
+      - seasons
+      - user
+    MeOrganization:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - name
+      - slug
+    MeUser:
+      type: object
+      properties:
+        name:
+          type: string
+        is_superuser:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+        has_password:
+          type: boolean
+        has_telegram:
+          type: boolean
+      required:
+      - has_password
+      - has_telegram
+      - is_superuser
+      - name
+      - roles
+    Period:
+      type: object
+      properties:
+        id:
+          type: integer
+        club:
+          type: string
+        club_id:
+          type:
+          - integer
+          - 'null'
+        season_from:
+          type: string
+        season_to:
+          type: string
+        season_from_label:
+          type: string
+        season_to_label:
+          type: string
+        date_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        date_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        is_open:
+          type: boolean
+        source:
+          type: string
+        confirmed:
+          type: boolean
+        note:
+          type: string
+      required:
+      - club
+      - club_id
+      - confirmed
+      - date_from
+      - date_to
+      - id
+      - is_open
+      - note
+      - season_from
+      - season_from_label
+      - season_to
+      - season_to_label
+      - source
+    Representative:
+      type: object
+      properties:
+        name:
+          type: string
+        relation:
+          type: string
+        has_telegram:
+          type: boolean
+      required:
+      - has_telegram
+      - name
+      - relation
+    Roster:
+      type: object
+      properties:
+        season:
+          type: string
+        season_label:
+          type: string
+        read_only:
+          type: boolean
+          description: Прошлые сезоны — только просмотр
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterRow'
+        summary:
+          $ref: '#/components/schemas/RosterSummary'
+      required:
+      - read_only
+      - rows
+      - season
+      - season_label
+      - summary
+    RosterRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        gender:
+          type: string
+        age_group:
+          type: string
+        groups:
+          type: array
+          items:
+            type: string
+        rank:
+          type: string
+        photo_url:
+          type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocCell'
+        attention:
+          type: boolean
+        no_file:
+          type: boolean
+          description: Есть отметка без файла
+        duplicate:
+          type: boolean
+          description: Есть вторая карточка с тем же ФИО и датой рождения
+      required:
+      - age_group
+      - attention
+      - date_of_birth
+      - documents
+      - duplicate
+      - gender
+      - groups
+      - id
+      - middlename
+      - name
+      - no_file
+      - photo_url
+      - rank
+      - surname
+    RosterSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+        attention:
+          type: integer
+        no_file:
+          type: integer
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocSummary'
+      required:
+      - attention
+      - documents
+      - no_file
+      - total
+    Season:
+      type: object
+      properties:
+        value:
+          type: string
+          description: 2026-2027
+        label:
+          type: string
+          description: 2026/27
+      required:
+      - label
+      - value
+    StatusEnum:
+      enum:
+      - ok
+      - expiring
+      - expired
+      - missing
+      - no_date
+      type: string
+      description: '* `ok` - ok
+
+        * `expiring` - expiring
+
+        * `expired` - expired
+
+        * `missing` - missing
+
+        * `no_date` - no_date'
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

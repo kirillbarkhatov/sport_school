@@ -11,9 +11,10 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     assetsDir: "assets",
-    // Две страницы: трансляция (index.html → /live/…) и Кабинет (cabinet.html → /cabinet/…, BL-37)
+    // Три страницы: трансляция (index.html → /live/…), Кабинет (cabinet.html → /cabinet/…, BL-37),
+    // кабинет менеджера (manage.html → /manage/…, BL-58)
     rollupOptions: {
-      input: { live: "index.html", cabinet: "cabinet.html" },
+      input: { live: "index.html", cabinet: "cabinet.html", manage: "manage.html" },
     },
   },
   server: {
