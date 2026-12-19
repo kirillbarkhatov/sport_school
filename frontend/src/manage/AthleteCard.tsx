@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { AthleteCard, AthleteWrite } from "./api";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { AthleteForm, DocumentDialog, MergeDialog, PeriodDialog, type DocTarget } from "./Dialogs";
-import { errorText, openSigned } from "./hooks";
+import { errorText } from "./hooks";
+import { useViewer } from "./viewer";
 import { Icon } from "../shared/icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
@@ -93,7 +94,24 @@ export function AthleteDrawer({
     }
   };
 
-  const openDocument = (linkId: number) => openSigned(() => api.documentLink(linkId), toast);
+  const [viewer, openViewer] = useViewer();
+  /** BL-63: файл открывается в окне; листаются все версии этого типа с файлом — действующая первой. */
+  const openDocument = (linkId: number) => {
+    if (!card) return;
+    const type = card.documents.find((d) => d.id === linkId)?.type;
+    const versions = card.documents
+      .filter((d) => d.has_file && (type ? d.type === type : d.id === linkId))
+      .sort((a, b) => Number(b.is_actual) - Number(a.is_actual));
+    const list = versions.length ? versions : [{ id: linkId, label: "Документ", is_actual: true, created_at: "" }];
+    openViewer(
+      list.map((d) => ({
+        key: d.id,
+        label: `${d.label}${d.is_actual ? "" : d.created_at ? ` · от ${formatDate(d.created_at)}` : ""}`,
+        load: () => api.documentLink(d.id),
+      })),
+      Math.max(list.findIndex((d) => d.id === linkId), 0),
+    );
+  };
 
   /** BL-62: прежняя версия становится действующей; «Отменить» возвращает прежний действующий. */
   const makeCurrent = async (linkId: number) => {
@@ -267,6 +285,7 @@ export function AthleteDrawer({
           }
         />
       )}
+      {viewer}
       {card && dialog?.kind === "access" && (
         <AccessDialog
           card={card}

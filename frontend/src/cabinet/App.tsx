@@ -19,6 +19,7 @@ import {
   type UploadType,
 } from "./api";
 import { Icon, type IconName } from "../shared/icons";
+import { FileViewer, type ViewerItem } from "../shared/FileViewer";
 
 type Ctx = { api: CabinetApi; me: Me; setMe: (me: Me) => void };
 const CabinetContext = createContext<Ctx | null>(null);
@@ -155,14 +156,6 @@ function Chips({ documents }: { documents: DocumentChip[] }) {
       ))}
     </ul>
   );
-}
-
-/** Подписанную ссылку открываем сразу: в Telegram — системным браузером. */
-function openUrl(path: string) {
-  const url = new URL(path, window.location.origin).toString();
-  const tg = getTelegram();
-  if (tg?.openLink) tg.openLink(url);
-  else window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function useLoad<T>(load: () => Promise<T>, key: string) {
@@ -508,17 +501,26 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
   const docs = useLoad<AthleteDocuments>(() => api.documents(athleteId), `documents:${athleteId}:${version}`);
   const [upload, setUpload] = useState<{ preset?: UploadType } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ items: ViewerItem[]; start: number } | null>(null);
   if (docs.error) return <p className="cab-warn">{docs.error.message}</p>;
   const d = docs.data;
   if (!d) return <p className="muted">Загружаем…</p>;
 
-  const fail = (e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть");
+  /** BL-63: файл — в окне поверх Кабинета (PDF через pdf.js); листаются действующая и прежние версии. */
   const openDocument = (linkId: number) => {
-    api.documentLink(athleteId, linkId).then((link) => openUrl(link.url)).catch(fail);
+    const card = d.cards.find((c) => c.link_id === linkId || c.history.some((h) => h.id === linkId));
+    const versions: { id: number; label: string }[] = [];
+    if (card?.can_open && card.link_id !== null) versions.push({ id: card.link_id as number, label: card.label });
+    for (const h of card?.history ?? [])
+      if (h.can_open) versions.push({ id: h.id, label: `${card?.label ?? "Документ"} · от ${formatDate(h.created_at)}` });
+    if (!versions.length) versions.push({ id: linkId, label: "Документ" });
+    setViewing({
+      items: versions.map((v) => ({ key: v.id, label: v.label, load: () => api.documentLink(athleteId, v.id) })),
+      start: Math.max(versions.findIndex((v) => v.id === linkId), 0),
+    });
   };
-  const openSubmission = (submissionId: number) => {
-    api.fileLink(submissionId).then((link) => openUrl(link.url)).catch(fail);
-  };
+  const openSubmission = (submissionId: number) =>
+    setViewing({ items: [{ key: submissionId, label: "Ваша загрузка", load: () => api.fileLink(submissionId) }], start: 0 });
   const start = (type?: string) => {
     setMessage(null);
     setUpload({ preset: d.upload_types.find((t) => t.type === type) });
@@ -542,6 +544,9 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
 
   return (
     <section data-testid="documents">
+      {viewing && (
+        <FileViewer items={viewing.items} start={viewing.start} pdf="pdfjs" onClose={() => setViewing(null)} onError={setMessage} />
+      )}
       {message && <p className="cab-note" role="status">{message}</p>}
       {d.cards.map((card) => (
         <DocCard key={card.type} card={card} onOpen={openDocument} onUpload={() => start(card.type)} />
@@ -579,16 +584,15 @@ export function StartsTab({ athleteId }: { athleteId: number }) {
   const { api } = useCabinet();
   const data = useLoad<Start[]>(() => api.starts(athleteId), `starts:${athleteId}`);
   const [message, setMessage] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<ViewerItem | null>(null);
   if (data.error) return <p className="cab-warn">{data.error.message}</p>;
   if (!data.data) return <p className="muted">Загружаем…</p>;
   if (data.data.length === 0) return <p className="muted">Заявок на старты пока нет.</p>;
   const open = (docId: number) =>
-    api
-      .startDocumentLink(athleteId, docId)
-      .then((link) => openUrl(link.url))
-      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
+    setViewing({ key: docId, label: "Документ соревнования", load: () => api.startDocumentLink(athleteId, docId) });
   return (
     <section data-testid="starts">
+      {viewing && <FileViewer items={[viewing]} pdf="pdfjs" onClose={() => setViewing(null)} onError={setMessage} />}
       {message && <p className="cab-note" role="status">{message}</p>}
       {data.data.map((s, i) => (
         <article key={s.competition_id ?? `r${i}`} className="cab-card" data-testid={`start-${s.competition_id ?? i}`}>

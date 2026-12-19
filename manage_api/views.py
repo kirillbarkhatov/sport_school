@@ -25,7 +25,7 @@ from cabinet.models import DocumentSubmission
 from organizations.context import organization_context
 from organizations.models import Membership
 from organizations.permissions import roles_for
-from school import clubs, seasons
+from school import clubs, file_links, seasons
 from school import document_status as ds
 from school.merge import similar_athletes
 from school.models import (
@@ -396,7 +396,7 @@ class DocumentLinkView(WriteView):
         except actions.ActionError as exc:
             return _bad(exc)
         url = reverse("manage_api:document-file", args=[token])
-        return Response({"url": url, "expires_in": files.DOCUMENT_LINK_SECONDS})
+        return Response(file_links.link_payload(link.document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 INLINE_TYPES = frozenset(files.MIME.values()) - {"image/heic"}
@@ -414,6 +414,7 @@ def _file_response(fieldfile, name: str, content_type: str) -> FileResponse:
     response["Cache-Control"] = "no-store"
     response["Referrer-Policy"] = "no-referrer"
     response["X-Content-Type-Options"] = "nosniff"
+    response["X-Frame-Options"] = "SAMEORIGIN"  # BL-63: просмотр PDF во фрейме на своей странице
     return response
 
 
@@ -571,9 +572,8 @@ class FileOpenView(UnboundView):
         document = self.document(document_id)
         audit(self.organization, request.user, "manage_file_open", "document", document.pk)
         token = files.unbound_token(document.pk, request.user.pk)
-        return Response(
-            {"url": reverse("manage_api:file-content", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
-        )
+        url = reverse("manage_api:file-content", args=[token])
+        return Response(file_links.link_payload(document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 class FileContentView(UnboundView):
@@ -695,9 +695,8 @@ class ReviewLinkView(SubmissionView):
         item = self.submission(pk)
         audit(self.organization, request.user, "document_submission_view", "document_submission", item.pk)
         token = files.submission_token(item.pk, request.user.pk)
-        return Response(
-            {"url": reverse("manage_api:review-file", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
-        )
+        url = reverse("manage_api:review-file", args=[token])
+        return Response(file_links.link_payload(item.document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 class ReviewFileView(SubmissionView):

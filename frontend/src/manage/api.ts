@@ -19,6 +19,7 @@ export type MergeResult = Schemas["MergeResult"];
 export type DocumentUpdate = Schemas["PatchedDocumentUpdateRequest"];
 export type DocumentUpdateResult = Schemas["DocumentUpdateResult"];
 export type MakeCurrentResult = Schemas["MakeCurrentResult"];
+export type DocumentLink = Schemas["DocumentLink"];
 export type TelegramResolve = Schemas["TelegramResolve"];
 export type GiveAccess = Schemas["GiveAccessRequest"];
 export type GiveAccessResult = Schemas["GiveAccessResult"];
@@ -155,7 +156,7 @@ export class ManageApi {
   }
 
   documentLink(linkId: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/documents/${linkId}/link/`, {});
+    return this.request<DocumentLink>("POST", `/documents/${linkId}/link/`, {});
   }
 
   addPeriod(id: number, data: PeriodWrite) {
@@ -189,7 +190,7 @@ export class ManageApi {
   }
 
   fileLink(documentId: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/files/${documentId}/link/`, {});
+    return this.request<DocumentLink>("POST", `/files/${documentId}/link/`, {});
   }
 
   deleteFile(documentId: number) {
@@ -217,7 +218,7 @@ export class ManageApi {
   }
 
   reviewLink(id: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/review/${id}/link/`, {});
+    return this.request<DocumentLink>("POST", `/review/${id}/link/`, {});
   }
 
   reviewAccept(id: number, data: { doc_type: string; valid_until?: string | null }) {

@@ -327,6 +327,10 @@ class MakeCurrentResultSerializer(serializers.Serializer):
 class DocumentLinkSerializer(serializers.Serializer):
     url = serializers.CharField()
     expires_in = serializers.IntegerField()
+    content_type = serializers.CharField(help_text="Тип для просмотра: PDF, картинка или application/octet-stream")
+    file_name = serializers.CharField()
+    direct = serializers.BooleanField(help_text="Ссылка прямо на хранилище (S3), без сервера")
+    fallback_url = serializers.CharField(help_text="Та же ссылка через сервер (для pdf.js без CORS у хранилища)")
 
 
 class PeriodWriteSerializer(serializers.Serializer):

@@ -220,26 +220,26 @@ describe("Кабинет: документы (BL-38)", () => {
   });
 
   it("отклонённая загрузка показывает причину, «Открыть» берёт ссылку на файл", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const rejected = { id: 9, type: "insurance", label: "Страховка", status: "rejected", reject_reason: "Не читается", created_at: "2026-12-16T10:00:00Z", reviewed_at: "2026-12-16T11:00:00Z", valid_until: null, can_view: true };
     const { impl } = base({
       "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true, [rejected]) }),
-      "POST /submissions/9/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/abc/", expires_in: 300 } }),
+      "POST /submissions/9/link/": () => ({ status: 200, body: { url: "https://storage.example/abc.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "abc.jpg", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
     expect(await screen.findByTestId("submission-9")).toHaveTextContent("не принят: Не читается");
     await userEvent.click(within(screen.getByTestId("submission-9")).getByRole("button", { name: "Открыть" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/\/api\/cabinet\/v1\/files\/abc\/$/), "_blank", "noopener,noreferrer"));
-    opened.mockRestore();
+    // BL-63: файл открывается в окне поверх Кабинета, ссылка — прямо на хранилище
+    expect(await screen.findByRole("img", { name: "abc.jpg" })).toHaveAttribute("src", "https://storage.example/abc.jpg");
+    await userEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
+    expect(screen.queryByRole("dialog", { name: /Просмотр/ })).not.toBeInTheDocument();
   });
 
   it("карточки (BL-53): статус словами, «есть у клуба», «Открыть» действующий и прежнюю версию", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const { impl, calls } = base({
       "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true) }),
-      "POST /athletes/7/documents/31/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/a/", expires_in: 300 } }),
-      "POST /athletes/7/documents/30/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/b/", expires_in: 300 } }),
+      "POST /athletes/7/documents/31/link/": () => ({ status: 200, body: { url: "https://storage.example/a.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "a.jpg", direct: true, fallback_url: "" } }),
+      "POST /athletes/7/documents/30/link/": () => ({ status: 200, body: { url: "https://storage.example/b.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "b.jpg", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
@@ -253,13 +253,17 @@ describe("Кабинет: документы (BL-38)", () => {
     expect(within(ins).getByRole("button", { name: /Загрузить/ })).toBeInTheDocument();
     expect(within(med).getByRole("button", { name: /Заменить/ })).toBeInTheDocument();
     await userEvent.click(within(med).getByRole("button", { name: "Открыть" }));
+    expect(await screen.findByRole("img", { name: "a.jpg" })).toBeInTheDocument();
+    // листание к прежней версии в том же окне
+    await userEvent.click(screen.getByRole("button", { name: "Следующая версия" }));
+    expect(await screen.findByRole("img", { name: "b.jpg" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
     await userEvent.click(within(med).getByText(/Прежние версии/));
     await userEvent.click(within(med).getByRole("button", { name: "Открыть версию от 01.12.2025" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("img", { name: "b.jpg" })).toBeInTheDocument();
     expect(calls.map((c) => c.url)).toEqual(
       expect.arrayContaining([expect.stringMatching(/documents\/31\/link\/$/), expect.stringMatching(/documents\/30\/link\/$/)]),
     );
-    opened.mockRestore();
   });
 
   it("«Заменить» сразу открывает загрузку нужного типа, срок уходит в форме", async () => {
@@ -302,7 +306,6 @@ describe("Кабинет: документы (BL-38)", () => {
 
 describe("Кабинет: старты (BL-39, BL-44)", () => {
   it("заявки, документы соревнования и результат трансляции", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [], photo_url: "" };
     const { impl } = fakeFetch({
       "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
@@ -323,7 +326,7 @@ describe("Кабинет: старты (BL-39, BL-44)", () => {
           },
         ],
       }),
-      "POST /athletes/7/starts/documents/11/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/start/x/", expires_in: 300 } }),
+      "POST /athletes/7/starts/documents/11/link/": () => ({ status: 200, body: { url: "https://storage.example/x.pdf", expires_in: 300, content_type: "application/octet-stream", file_name: "x.doc", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Старты" }));
@@ -335,7 +338,7 @@ describe("Кабинет: старты (BL-39, BL-44)", () => {
     expect(past).toHaveTextContent("Мальчики 10 · 2 место из 14 · 1:02.10");
     expect(within(past).getByRole("link", { name: "Протокол" })).toHaveAttribute("href", "/live/abc");
     await userEvent.click(within(upcoming).getByRole("button", { name: "Положение" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/files\/start\/x\/$/), "_blank", "noopener,noreferrer"));
-    opened.mockRestore();
+    const viewer = await screen.findByRole("dialog", { name: "Просмотр: Документ соревнования" });
+    expect(await within(viewer).findByRole("link", { name: "Скачать файл" })).toHaveAttribute("href", "https://storage.example/x.pdf");
   });
 });

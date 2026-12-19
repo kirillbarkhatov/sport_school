@@ -15,6 +15,11 @@ export default defineConfig({
     // кабинет менеджера (manage.html → /manage/…, BL-58)
     rollupOptions: {
       input: { live: "index.html", cabinet: "cabinet.html", manage: "manage.html" },
+      // Воркер pdf.js (BL-63) приходит как .mjs; сервер статики может не знать этот тип — отдаём как .js
+      output: {
+        assetFileNames: (asset) =>
+          (asset.names?.[0] ?? "").endsWith(".mjs") ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]",
+      },
     },
   },
   server: {

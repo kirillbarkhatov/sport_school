@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { cached, remember } from "./cache";
 import { useNavigate, useParams } from "react-router";
 import type { DocCell, Roster, RosterRow } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
@@ -18,7 +19,7 @@ const FILTERS = [
 ];
 export function RosterPage() {
   const { api, season, readOnly, toast } = useManage();
-  const [data, setData] = useState<Roster | null>(null);
+  const [data, setData] = useState<Roster | null>(() => cached<Roster>(api, `roster:${season}`));
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
@@ -32,7 +33,7 @@ export function RosterPage() {
     api
       .roster(season)
       .then((r) => {
-        setData(r);
+        setData(remember(api, `roster:${season}`, r));
         setError("");
       })
       .catch(() => setError("Не удалось загрузить состав"));

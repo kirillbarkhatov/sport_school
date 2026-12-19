@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from access.services import audit
-from school import clubs, seasons
+from school import clubs, file_links, seasons
 from school import document_status as ds
 from school.document_ingest import DocumentIngestValidationError, ingest_single_document
 from school.merge import MergeError, merge_athletes
@@ -208,6 +208,8 @@ def upload_document(athlete: Athlete, data: dict, uploaded, *, organization, act
         raise ActionError("Приложите файл или отметьте «бумажный оригинал у клуба».")
     document = None
     if uploaded is not None:
+        files.check_document(uploaded)
+        uploaded = file_links.heic_to_jpeg(uploaded) or uploaded  # BL-63
         kind = files.check_document(uploaded)
         name = (getattr(uploaded, "name", "") or "document").rsplit("/", 1)[-1][:200]
         if name.rsplit(".", 1)[-1].lower() not in files.EXTENSIONS[kind]:

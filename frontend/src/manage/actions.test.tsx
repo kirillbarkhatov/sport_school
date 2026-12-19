@@ -126,15 +126,26 @@ describe("кабинет менеджера: действия", () => {
     expect((form.get("file") as File).name).toBe("oms.pdf");
   });
 
-  it("открыть документ — ссылка выдаётся по запросу", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue({ opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window);
-    const calls = setup({ "POST /documents/1/link/": () => ({ url: "/api/manage/v1/documents/file/tok/", expires_in: 300 }) });
+  it("открыть документ — ссылка выдаётся по запросу, файл — в окне (BL-63)", async () => {
+    const calls = setup({
+      "POST /documents/1/link/": () => ({
+        url: "https://storage.example/med.pdf",
+        expires_in: 300,
+        content_type: "application/pdf",
+        file_name: "med.pdf",
+        direct: true,
+        fallback_url: "/api/manage/v1/documents/file/tok/",
+      }),
+    });
     fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
     fireEvent.click(await within(await drawer()).findByRole("button", { name: "Медицинская справка: открыть" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/link/"))).toBe(true));
-    const win = open.mock.results[0]!.value as { location: { href: string } };
-    await waitFor(() => expect(win.location.href).toBe("/api/manage/v1/documents/file/tok/"));
-    open.mockRestore();
+    const frame = await screen.findByTitle("med.pdf");
+    expect(frame).toHaveAttribute("src", "https://storage.example/med.pdf");
+    expect(screen.getByRole("link", { name: "Скачать" })).toHaveAttribute("href", "https://storage.example/med.pdf");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTitle("med.pdf")).toBeNull());
+    expect(await drawer()).toBeInTheDocument(); // Esc закрыл только просмотр
   });
 
   it("«Сделать действующим» у прежней версии и отмена (BL-62)", async () => {

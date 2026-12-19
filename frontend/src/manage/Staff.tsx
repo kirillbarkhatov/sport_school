@@ -5,7 +5,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Access, AccessFamily, Invitation, Review, ReviewPending } from "./api";
 import { formatDate, STATUS_CLASS, useManage } from "./context";
-import { errorText, openSigned } from "./hooks";
+import { errorText } from "./hooks";
+import { useViewer } from "./viewer";
+import { cached, remember } from "./cache";
 import { Icon } from "../shared/icons";
 import { DateField, Modal } from "./Modal";
 import { Select } from "./Select";
@@ -14,19 +16,21 @@ import { Select } from "./Select";
 
 export function ReviewPage() {
   const { api, toast } = useManage();
-  const [data, setData] = useState<Review | null>(null);
+  const [data, setData] = useState<Review | null>(() => cached<Review>(api, "review"));
   const [error, setError] = useState("");
   const [deciding, setDeciding] = useState<{ item: ReviewPending; mode: "accept" | "reject" } | null>(null);
+  const [viewer, openViewer] = useViewer(toast);
   const load = useCallback(() => {
     api
       .review()
-      .then(setData)
+      .then((d) => setData(remember(api, "review", d)))
       .catch((e) => setError(errorText(e)));
   }, [api]);
   useEffect(load, [load]);
   if (!data) return error ? <div className="err" role="alert">{error}</div> : <div className="loading">Загрузка…</div>;
   return (
     <>
+      {viewer}
       <h1>Проверка загрузок</h1>
       <p className="muted">Документы, которые представители загрузили в Кабинете. Решение придёт им в бот — без содержимого документа.</p>
       {data.pending.length === 0 && <div className="empty">Новых загрузок нет</div>}
@@ -41,7 +45,7 @@ export function ReviewPage() {
               <small style={{ display: "block" }}>Сейчас: {item.current}</small>
             </div>
             <div className="row-acts">
-              <button type="button" className="btn sm" aria-label={`Открыть: ${item.athlete}, ${item.label}`} onClick={() => openSigned(() => api.reviewLink(item.id), toast)}>
+              <button type="button" className="btn sm" aria-label={`Открыть: ${item.athlete}, ${item.label}`} onClick={() => openViewer([{ key: item.id, label: `${item.athlete}, ${item.label}`, load: () => api.reviewLink(item.id) }])}>
                 <Icon name="eye" />
                 Открыть
               </button>
@@ -202,7 +206,7 @@ const ACCESS_CLASS: Record<string, string> = {
 
 export function AccessPage() {
   const { api, toast } = useManage();
-  const [data, setData] = useState<Access | null>(null);
+  const [data, setData] = useState<Access | null>(() => cached<Access>(api, "access::"));
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -212,7 +216,7 @@ export function AccessPage() {
   const load = useCallback(() => {
     api
       .access({ q, status })
-      .then(setData)
+      .then((d) => setData(remember(api, `access:${q}:${status}`, d)))
       .catch((e) => setError(errorText(e)));
   }, [api, q, status]);
   useEffect(() => {

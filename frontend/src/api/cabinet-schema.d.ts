@@ -360,6 +360,13 @@ export interface components {
             /** @description Ссылка на файл, действует expires_in секунд; открыть сразу */
             url: string;
             expires_in: number;
+            /** @description Тип для просмотра: PDF, картинка или application/octet-stream */
+            content_type: string;
+            file_name: string;
+            /** @description Ссылка прямо на хранилище (S3), без сервера */
+            direct: boolean;
+            /** @description Та же ссылка через сервер (для pdf.js без CORS у хранилища) */
+            fallback_url: string;
         };
         Me: {
             state: components["schemas"]["StateEnum"];

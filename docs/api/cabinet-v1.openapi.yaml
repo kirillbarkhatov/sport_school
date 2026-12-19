@@ -849,8 +849,23 @@ components:
           description: Ссылка на файл, действует expires_in секунд; открыть сразу
         expires_in:
           type: integer
+        content_type:
+          type: string
+          description: 'Тип для просмотра: PDF, картинка или application/octet-stream'
+        file_name:
+          type: string
+        direct:
+          type: boolean
+          description: Ссылка прямо на хранилище (S3), без сервера
+        fallback_url:
+          type: string
+          description: Та же ссылка через сервер (для pdf.js без CORS у хранилища)
       required:
+      - content_type
+      - direct
       - expires_in
+      - fallback_url
+      - file_name
       - url
     Me:
       type: object

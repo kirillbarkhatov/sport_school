@@ -29,6 +29,7 @@ from organizations.context import organization_context
 from organizations.models import Organization
 from results.live_api.telegram_auth import InitDataError, verify_init_data
 from school import document_status as ds
+from school import file_links
 from school.models import Athlete, AthleteDocument, DocumentType
 
 from . import access, builders, session, starts, submissions
@@ -336,7 +337,9 @@ class StartDocumentLinkView(AthleteMixin, CabinetView):
         if not starts.visible_documents(athlete).filter(pk=doc_id).exists():
             raise Http404
         token = starts.link_token(doc_id, athlete.pk, result.user)
-        return Response({"url": reverse("cabinet_api:start-file", args=[token]), "expires_in": starts.LINK_SECONDS})
+        url = reverse("cabinet_api:start-file", args=[token])
+        document = starts.visible_documents(athlete).select_related("document").get(pk=doc_id).document
+        return Response(file_links.link_payload(document, url, starts.LINK_SECONDS))
 
 
 # --- Документы (BL-38) ---------------------------------------------------------------------------------------
@@ -448,7 +451,7 @@ class SubmissionFileLinkView(CabinetView):
         audit(request.user.organization, result.user, "cabinet_document_view", "document_submission", item.pk)
         token = submissions.file_token(item, result.user)
         url = reverse("cabinet_api:submission-file", args=[token])
-        return Response({"url": url, "expires_in": submissions.FILE_LINK_SECONDS})
+        return Response(file_links.link_payload(item.document, url, submissions.FILE_LINK_SECONDS))
 
 
 @extend_schema(exclude=True)
@@ -504,6 +507,7 @@ def _private_file(fieldfile, name: str, content_type: str) -> FileResponse:
     response["Cache-Control"] = "no-store"
     response["Referrer-Policy"] = "no-referrer"
     response["X-Content-Type-Options"] = "nosniff"
+    response["X-Frame-Options"] = "SAMEORIGIN"  # BL-63: просмотр во фрейме на своей странице
     return response
 
 
@@ -524,9 +528,8 @@ class AthleteDocumentLinkView(AthleteMixin, CabinetView):
             raise exceptions.PermissionDenied("Файл справки открывается с согласием на сведения о здоровье.")
         audit(request.user.organization, result.user, "cabinet_athlete_document_view", "athlete_document", link.pk)
         token = submissions.document_token(link.pk, result.user)
-        return Response(
-            {"url": reverse("cabinet_api:document-file", args=[token]), "expires_in": submissions.FILE_LINK_SECONDS}
-        )
+        url = reverse("cabinet_api:document-file", args=[token])
+        return Response(file_links.link_payload(link.document, url, submissions.FILE_LINK_SECONDS))
 
 
 class _TokenFileView(APIView):
