@@ -25,6 +25,11 @@ export type UnboundFile = Schemas["UnboundFile"];
 export type FormerAthlete = Schemas["FormerAthlete"];
 export type Transfer = Schemas["Transfer"];
 export type ExportCompetition = Schemas["ExportCompetition"];
+export type Review = Schemas["Review"];
+export type ReviewPending = Schemas["ReviewPending"];
+export type Access = Schemas["Access"];
+export type AccessFamily = Schemas["AccessFamily"];
+export type Invitation = Schemas["Invitation"];
 
 export const MANAGE_API = "/api/manage/v1";
 
@@ -187,6 +192,37 @@ export class ManageApi {
 
   transferLeave(athleteIds: number[]) {
     return this.request<{ count: number }>("POST", "/transfer/", { athlete_ids: athleteIds });
+  }
+
+  review() {
+    return this.request<Review>("GET", "/review/");
+  }
+
+  reviewLink(id: number) {
+    return this.request<{ url: string; expires_in: number }>("POST", `/review/${id}/link/`, {});
+  }
+
+  reviewAccept(id: number, data: { doc_type: string; valid_until?: string | null }) {
+    return this.request<{ detail: string }>("POST", `/review/${id}/accept/`, data);
+  }
+
+  reviewReject(id: number, reason: string) {
+    return this.request<{ detail: string }>("POST", `/review/${id}/reject/`, { reason });
+  }
+
+  access(params: { q?: string; status?: string } = {}) {
+    const q = new URLSearchParams();
+    if (params.q) q.set("q", params.q);
+    if (params.status) q.set("status", params.status);
+    const query = q.toString();
+    return this.request<Access>("GET", `/access/${query ? `?${query}` : ""}`);
+  }
+
+  accessAction<T = { detail: string }>(
+    action: "invite" | "revoke-invitation" | "link" | "reject" | "postpone" | "revoke-access",
+    data: { user_id?: number; person_id?: number; family_id?: number | null; invitation_id?: number },
+  ) {
+    return this.request<T>("POST", `/access/${action}/`, data);
   }
 
   exportCompetitions() {

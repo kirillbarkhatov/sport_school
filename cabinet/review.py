@@ -26,6 +26,13 @@ from .models import DocumentSubmission
 class ReviewListView(SuperuserRequiredMixin, TemplateView):
     template_name = "cabinet/review.html"
 
+    def get(self, request, *args, **kwargs):
+        from users.site_access import manage_app_enabled
+
+        if manage_app_enabled():
+            return redirect("/manage/review")  # BL-58: раздел переехал в кабинет менеджера
+        return super().get(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         base = DocumentSubmission.objects.select_related("athlete__person", "submitted_by", "athlete_document")

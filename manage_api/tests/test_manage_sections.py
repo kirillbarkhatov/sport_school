@@ -175,4 +175,3 @@ def test_competition_zip(world, manager):
     with organization_context(world.orgs["KS"]):
         entry = AuditLog.objects.get(action="manage_export", payload__kind="competition_documents")
     assert entry.payload["files"] == 1 and entry.payload["athletes"] == 1
-

@@ -207,6 +207,13 @@ def request_hints(link: UserPersonLink, limit: int = 5) -> list[Person]:
 class AccessPageView(SuperuserRequiredMixin, TemplateView):
     template_name = "access/page.html"
 
+    def get(self, request, *args, **kwargs):
+        from users.site_access import manage_app_enabled
+
+        if manage_app_enabled():
+            return redirect("/manage/access")  # BL-58: раздел переехал в кабинет менеджера
+        return super().get(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         organization = scope_organization() or getattr(self.request, "organization", None)

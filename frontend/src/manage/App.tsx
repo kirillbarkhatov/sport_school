@@ -6,6 +6,7 @@ import { Ctx } from "./context";
 import { Icon } from "./icons";
 import { RosterPage } from "./Roster";
 import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
+import { AccessPage, ReviewPage } from "./Staff";
 import { Select } from "./Select";
 
 type Theme = "auto" | "light" | "dark";
@@ -112,6 +113,8 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           {me.features.roster_transfer && (
             <NavLink to="/transfer" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="swap" />Перенос состава</NavLink>
           )}
+          <NavLink to="/review" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="check" />Проверка загрузок</NavLink>
+          <NavLink to="/access" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="key" />Доступ</NavLink>
           <NavLink to="/exports" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="dl" />Выгрузки</NavLink>
         </nav>
       </header>
@@ -125,6 +128,8 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           <Route path="/former/athletes/:id" element={<FormerRoute />} />
           <Route path="/transfer" element={<TransferPage />} />
           <Route path="/exports" element={<ExportsPage />} />
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/access" element={<AccessPage />} />
           <Route path="*" element={<RosterPage />} />
         </Routes>
       </main>

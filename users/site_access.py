@@ -44,9 +44,9 @@ EXEMPT_PATTERNS = [
     )
 ]
 # Страницы прежнего интерфейса, которые ещё не переехали в /manage/ — менеджеру остаются доступны (BL-58)
-MANAGER_LEGACY_PATTERNS = [
-    re.compile(p) for p in (r"^/documents/season/", r"^/documents/review/", r"^/access/", r"^/manage/", r"^/profile/")
-]
+# Что остаётся менеджеру вне /manage/ при включённом кабинете: реестр сезона, проверка загрузок и доступ переехали
+# в /manage/ (C4) — прежние адреса ведут туда же.
+MANAGER_LEGACY_PATTERNS = [re.compile(p) for p in (r"^/manage/", r"^/profile/")]
 
 
 def is_superuser(user) -> bool:

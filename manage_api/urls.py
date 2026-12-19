@@ -39,4 +39,11 @@ urlpatterns = [
         name="export-competition-zip",
     ),
     path("exports/<str:kind>/", views.ExportView.as_view(), name="export"),
+    path("review/", views.ReviewView.as_view(), name="review"),
+    path("review/<int:pk>/link/", views.ReviewLinkView.as_view(), name="review-link"),
+    path("review/<int:pk>/accept/", views.ReviewAcceptView.as_view(), name="review-accept"),
+    path("review/<int:pk>/reject/", views.ReviewRejectView.as_view(), name="review-reject"),
+    path("review/file/<str:token>/", views.ReviewFileView.as_view(), name="review-file"),
+    path("access/", views.AccessView.as_view(), name="access"),
+    path("access/<str:action>/", views.AccessActionView.as_view(), name="access-action"),
 ]

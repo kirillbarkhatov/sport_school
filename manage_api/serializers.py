@@ -364,3 +364,109 @@ class ExportCompetitionSerializer(serializers.Serializer):
     date = serializers.DateField(allow_null=True)
     entries = serializers.IntegerField()
     upcoming = serializers.BooleanField()
+
+
+# --- C4: проверка загрузок и доступ -----------------------------------------------------------------------
+
+
+class ReviewPendingSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    athlete_id = serializers.IntegerField()
+    athlete = serializers.CharField()
+    doc_type = serializers.CharField()
+    label = serializers.CharField()
+    dated = serializers.BooleanField()
+    submitted_by = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    current = serializers.CharField(help_text="Действующий документ этого типа словами")
+
+
+class ReviewDecidedSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    athlete = serializers.CharField()
+    label = serializers.CharField()
+    status = serializers.CharField()
+    reason = serializers.CharField()
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+    reviewer = serializers.CharField()
+
+
+class ReviewSerializer(serializers.Serializer):
+    pending = ReviewPendingSerializer(many=True)
+    decided = ReviewDecidedSerializer(many=True)
+    types = OptionSerializer(many=True)
+    reasons = OptionSerializer(many=True)
+
+
+class ReviewAcceptSerializer(serializers.Serializer):
+    doc_type = serializers.CharField()
+    valid_until = serializers.DateField(required=False, allow_null=True)
+
+
+class ReviewRejectSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=200, help_text="Код причины или свой текст")
+
+
+class AccessHintSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class AccessRequestSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    name = serializers.CharField()
+    tg_username = serializers.CharField()
+    age_days = serializers.IntegerField()
+    postponed = serializers.BooleanField()
+    comment = serializers.CharField()
+    suggested_person_id = serializers.IntegerField(allow_null=True)
+    hints = AccessHintSerializer(many=True)
+
+
+class AccessRepresentativeSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    name = serializers.CharField()
+    relation = serializers.CharField()
+    status = serializers.CharField()
+    status_label = serializers.CharField()
+    invitation_id = serializers.IntegerField(allow_null=True)
+    invitation_expires = serializers.DateTimeField(allow_null=True)
+    user_ids = serializers.ListField(child=serializers.IntegerField())
+
+
+class AccessFamilySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    athletes = serializers.ListField(child=serializers.CharField())
+    representatives = AccessRepresentativeSerializer(many=True)
+
+
+class AccessStatusSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class AccessSerializer(serializers.Serializer):
+    requests = AccessRequestSerializer(many=True)
+    families = AccessFamilySerializer(many=True)
+    statuses = AccessStatusSerializer(many=True)
+    journal = JournalEntrySerializer(many=True)
+
+
+class AccessActionSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(required=False)
+    person_id = serializers.IntegerField(required=False)
+    family_id = serializers.IntegerField(required=False, allow_null=True)
+    invitation_id = serializers.IntegerField(required=False)
+
+
+class InvitationSerializer(serializers.Serializer):
+    person = serializers.CharField()
+    link = serializers.CharField(help_text="Показывается один раз: в базе только хеш")
+    qr = serializers.CharField(help_text="QR ссылки, data: URI картинки")
+    expires = serializers.DateTimeField()
+
+
+class DoneSerializer(serializers.Serializer):
+    detail = serializers.CharField()

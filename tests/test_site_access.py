@@ -117,7 +117,17 @@ def test_manager_redirected_to_manage_except_legacy_pages(client, settings):
     settings.MANAGE_APP_ENABLED = True
     client.force_login(_user("m4@example.com", OrgRole.MANAGER))
     assert client.get(reverse("members:members_list")).url == "/manage/"
-    assert client.get(reverse("school:season_registry")).status_code == 200
+    # реестр сезона, проверка загрузок и доступ переехали в /manage/ (BL-58, C4)
+    for name in ("school:season_registry", "document_review:list", "access:page"):
+        assert client.get(reverse(name)).url == "/manage/"
+    assert client.get(reverse("users:site_profile")).status_code == 200
+
+
+def test_old_pages_redirect_superuser_to_manage(client, settings):
+    settings.MANAGE_APP_ENABLED = True
+    client.force_login(_user("s4@example.com", superuser=True))
+    assert client.get(reverse("document_review:list")).url == "/manage/review"
+    assert client.get(reverse("access:page")).url == "/manage/access"
 
 
 @pytest.mark.parametrize(

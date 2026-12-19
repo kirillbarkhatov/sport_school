@@ -15,6 +15,9 @@ _FORCED = {
     # BL-59: политика «сайт только для сотрудников» проверяется своими тестами (users/tests/test_site_access.py);
     # прежние тесты прав страниц проверяют слой прав во вьюхах — вторую линию защиты
     "SITE_STAFF_ONLY": "False",
+    # BL-58: прежние страницы (/access/, /documents/review/) тестируются как есть; переадресация в /manage/ —
+    # своими тестами (manage_api/tests)
+    "MANAGE_APP_ENABLED": "False",
 }
 os.environ.update(_FORCED)
 _DEFAULTS = {
