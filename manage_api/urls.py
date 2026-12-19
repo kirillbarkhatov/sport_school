@@ -44,6 +44,8 @@ urlpatterns = [
     path("review/<int:pk>/accept/", views.ReviewAcceptView.as_view(), name="review-accept"),
     path("review/<int:pk>/reject/", views.ReviewRejectView.as_view(), name="review-reject"),
     path("review/file/<str:token>/", views.ReviewFileView.as_view(), name="review-file"),
+    path("coach/", views.CoachView.as_view(), name="coach"),
+    path("coach/classes/<int:class_id>/attendance/", views.AttendanceView.as_view(), name="coach-attendance"),
     path("access/", views.AccessView.as_view(), name="access"),
     path("access/<str:action>/", views.AccessActionView.as_view(), name="access-action"),
 ]

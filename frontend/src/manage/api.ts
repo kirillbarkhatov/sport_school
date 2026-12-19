@@ -30,6 +30,8 @@ export type ReviewPending = Schemas["ReviewPending"];
 export type Access = Schemas["Access"];
 export type AccessFamily = Schemas["AccessFamily"];
 export type Invitation = Schemas["Invitation"];
+export type CoachOverview = Schemas["CoachOverview"];
+export type AttendanceStatus = Schemas["Attendee"]["status"];
 
 export const MANAGE_API = "/api/manage/v1";
 
@@ -223,6 +225,18 @@ export class ManageApi {
     data: { user_id?: number; person_id?: number; family_id?: number | null; invitation_id?: number },
   ) {
     return this.request<T>("POST", `/access/${action}/`, data);
+  }
+
+  coach() {
+    return this.request<CoachOverview>("GET", "/coach/");
+  }
+
+  markAttendance(classId: number, athleteId: number, status: AttendanceStatus) {
+    return this.request<{ athlete_id: number; status: AttendanceStatus }>(
+      "POST",
+      `/coach/classes/${classId}/attendance/`,
+      { athlete_id: athleteId, status },
+    );
   }
 
   exportCompetitions() {

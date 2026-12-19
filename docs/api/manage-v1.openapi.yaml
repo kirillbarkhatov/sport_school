@@ -454,6 +454,70 @@ paths:
                 items:
                   $ref: '#/components/schemas/SimilarAthlete'
           description: ''
+  /api/manage/v1/coach/:
+    get:
+      operationId: coach
+      tags:
+      - coach
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachOverview'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/coach/classes/{class_id}/attendance/:
+    post:
+      operationId: coach_attendance
+      parameters:
+      - in: path
+        name: class_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - coach
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AttendanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AttendanceRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attendance'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/documents/{link_id}/:
     patch:
       operationId: update_document
@@ -1361,6 +1425,145 @@ components:
           type: array
           items:
             type: integer
+    Attendance:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AttendanceStatusEnum'
+      required:
+      - athlete_id
+      - status
+    AttendanceRequest:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AttendanceStatusEnum'
+      required:
+      - athlete_id
+      - status
+    AttendanceStatusEnum:
+      enum:
+      - confirmed
+      - declined
+      - unknown
+      type: string
+      description: '* `confirmed` - confirmed
+
+        * `declined` - declined
+
+        * `unknown` - unknown'
+    Attendee:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/AttendanceStatusEnum'
+      required:
+      - athlete_id
+      - name
+      - status
+    CoachAthlete:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocCell'
+      required:
+      - documents
+      - id
+      - name
+    CoachClass:
+      type: object
+      properties:
+        id:
+          type: integer
+        start:
+          type: string
+          format: date-time
+        duration:
+          type: integer
+        group:
+          type: string
+        location:
+          type: string
+        attendees:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attendee'
+      required:
+      - attendees
+      - duration
+      - group
+      - id
+      - location
+      - start
+    CoachGroup:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        athletes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachAthlete'
+      required:
+      - athletes
+      - id
+      - name
+    CoachOverview:
+      type: object
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachGroup'
+        today:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachClass'
+        starts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachStart'
+      required:
+      - groups
+      - starts
+      - today
+    CoachStart:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date:
+          type:
+          - string
+          - 'null'
+          format: date
+        athletes:
+          type: array
+          items:
+            type: string
+      required:
+      - athletes
+      - date
+      - id
+      - name
     Count:
       type: object
       properties:
@@ -1376,7 +1579,7 @@ components:
         label:
           type: string
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          $ref: '#/components/schemas/DocStatusEnum'
         text:
           type: string
           description: Статус словами
@@ -1403,6 +1606,23 @@ components:
       - text
       - type
       - valid_until
+    DocStatusEnum:
+      enum:
+      - ok
+      - expiring
+      - expired
+      - missing
+      - no_date
+      type: string
+      description: '* `ok` - ok
+
+        * `expiring` - expiring
+
+        * `expired` - expired
+
+        * `missing` - missing
+
+        * `no_date` - no_date'
     DocSummary:
       type: object
       properties:
@@ -1554,6 +1774,10 @@ components:
           description: Ссылка «Прежний интерфейс сайта» — только суперпользователю
         coach_view:
           type: boolean
+          description: Вид тренера включён владельцем (BL-60)
+        coach_only:
+          type: boolean
+          description: 'Пользователь — только тренер: доступен лишь вид тренера'
         roster_transfer:
           type: boolean
           description: «Перенос состава» — 1 сентября – 31 октября
@@ -1561,6 +1785,7 @@ components:
           type: boolean
           description: Удаление файлов включает владелец
       required:
+      - coach_only
       - coach_view
       - file_delete
       - legacy_site
@@ -2320,23 +2545,6 @@ components:
       - is_member
       - name
       - same_birth
-    StatusEnum:
-      enum:
-      - ok
-      - expiring
-      - expired
-      - missing
-      - no_date
-      type: string
-      description: '* `ok` - ok
-
-        * `expiring` - expiring
-
-        * `expired` - expired
-
-        * `missing` - missing
-
-        * `no_date` - no_date'
     Transfer:
       type: object
       properties:
