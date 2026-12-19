@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Скрипт подаётся в `bash -s` через stdin (deploy.yml). Тело — в фигурных скобках: bash читает его целиком до
+# выполнения, и команда, читающая stdin, не «съест» остаток скрипта (D26: так пропустились статика и перезапуск).
+{
 set -euo pipefail
 umask 077
 
@@ -38,10 +41,11 @@ fi
 
 git diff --quiet
 git diff --cached --quiet
-# Что меняется относительно выкаченного кода: статику собираем, только если менялись статика, фронтенд или
-# зависимости (BL-61)
+# Что меняется относительно последнего выкаченного коммита (не HEAD: прерванный выкат мог уже обновить код):
+# статику собираем, только если менялись статика, фронтенд или зависимости (BL-61)
 collect_static=0
-if ! changed="$(git diff --name-only HEAD "$target")" ||
+deployed="$(cat "$state_file" 2>/dev/null || true)"
+if [ -z "$deployed" ] || ! changed="$(git diff --name-only "$deployed" "$target")" ||
   grep -Eq '(^|/)static/|^frontend/|^poetry\.lock$|^config/settings' <<<"$changed"; then
   collect_static=1
 fi
@@ -66,7 +70,7 @@ fi
 if [ "$collect_static" = 1 ]; then
   prepare="$prepare && $manage collectstatic --noinput -v 0"
 fi
-docker compose run --rm --no-deps -T migrate sh -ec "$prepare"
+docker compose run --rm --no-deps -T migrate sh -ec "$prepare" </dev/null
 echo "Подготовка: $((SECONDS - started)) с (статика: $collect_static)"
 
 mapfile -t app_services < <(docker compose config --services | grep -vx -e migrate -e postgres -e redis)
@@ -87,3 +91,5 @@ mkdir -p "$state_dir"
 printf '%s\n' "$target" > "$state_file.tmp"
 mv "$state_file.tmp" "$state_file"
 printf 'Deployment verified: %s (%s)\n' "$target" "$mode"
+exit 0
+}
