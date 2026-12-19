@@ -272,6 +272,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/documents/{link_id}/make-current/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["make_document_current"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/exports/competitions/": {
         parameters: {
             query?: never;
@@ -870,6 +887,11 @@ export interface components {
             card: components["schemas"]["AthleteCard"];
             period_id: number;
             group_ids: number[];
+        };
+        MakeCurrentResult: {
+            card: components["schemas"]["AthleteCard"];
+            /** @description Прежний действующий документ того же типа — для «Отменить» */
+            previous_id: number | null;
         };
         Me: {
             user: components["schemas"]["MeUser"];
@@ -1691,6 +1713,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    make_document_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MakeCurrentResult"];
                 };
             };
             400: {

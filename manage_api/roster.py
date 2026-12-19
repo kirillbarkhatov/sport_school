@@ -31,6 +31,7 @@ ACTION_LABELS = {
     "manage_athlete_update": "Карточка изменена",
     "manage_document_upload": "Загружен документ",
     "manage_document_update": "Изменён документ",
+    "manage_document_make_current": "Документ сделан действующим",
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",

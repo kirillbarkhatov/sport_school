@@ -18,6 +18,7 @@ export type LeaveResult = Schemas["LeaveResult"];
 export type MergeResult = Schemas["MergeResult"];
 export type DocumentUpdate = Schemas["PatchedDocumentUpdateRequest"];
 export type DocumentUpdateResult = Schemas["DocumentUpdateResult"];
+export type MakeCurrentResult = Schemas["MakeCurrentResult"];
 export type PeriodWrite = Schemas["PatchedPeriodWriteRequest"];
 export type PeriodResult = Schemas["PeriodResult"];
 export type UnboundList = Schemas["UnboundList"];
@@ -136,6 +137,10 @@ export class ManageApi {
 
   updateDocument(linkId: number, data: DocumentUpdate) {
     return this.request<DocumentUpdateResult>("PATCH", `/documents/${linkId}/`, data);
+  }
+
+  makeDocumentCurrent(linkId: number) {
+    return this.request<MakeCurrentResult>("POST", `/documents/${linkId}/make-current/`, {});
   }
 
   documentLink(linkId: number) {

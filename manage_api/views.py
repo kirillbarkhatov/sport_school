@@ -362,6 +362,21 @@ class DocumentView(WriteView):
         return Response({"card": self.card(link.athlete), "before": before})
 
 
+class DocumentMakeCurrentView(WriteView):
+    @extend_schema(
+        operation_id="make_document_current",
+        request=None,
+        responses={200: s.MakeCurrentResultSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, link_id: int):
+        link = self.link(link_id)
+        try:
+            previous = actions.make_current(link, organization=self.organization, actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response({"card": self.card(link.athlete), "previous_id": previous})
+
+
 class DocumentLinkView(WriteView):
     @extend_schema(
         operation_id="document_link",

@@ -133,6 +133,46 @@ describe("кабинет менеджера: действия", () => {
     open.mockRestore();
   });
 
+  it("«Сделать действующим» у прежней версии и отмена (BL-62)", async () => {
+    const doc = (id: number, extra: Partial<AthleteCard["documents"][number]>) => ({
+      id,
+      type: "oms",
+      label: "Полис ОМС",
+      is_actual: false,
+      status: "history",
+      text: "в истории",
+      valid_until: null,
+      issued_at: null,
+      has_file: true,
+      file_name: `oms-${id}.pdf`,
+      paper_original: false,
+      comment: "",
+      created_at: "2026-01-0" + id + "T10:00:00Z",
+      ...extra,
+    });
+    const withDocs: AthleteCard = {
+      ...card,
+      documents: [
+        doc(1, { is_actual: true, status: "ok", text: "есть" }),
+        doc(2, {}),
+        doc(3, { type: "other", label: "Прочее" }),
+        doc(4, { type: "insurance", label: "Страховка", valid_until: "2020-01-01" }),
+      ],
+    };
+    const calls = setup({
+      "GET /athletes/1/": () => withDocs,
+      "POST /documents/2/make-current/": () => ({ card: withDocs, previous_id: 1 }),
+      "POST /documents/1/make-current/": () => ({ card: withDocs, previous_id: 2 }),
+    });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const buttons = await within(await drawer()).findAllByRole("button", { name: /сделать действующим/ });
+    expect(buttons).toHaveLength(1); // ни у «Прочего», ни у истёкшей страховки
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByText("Документ сделан действующим")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/make-current/"))).toBe(true));
+  });
+
   it("ошибка сервера показывается в окне", async () => {
     setup({ "POST /athletes/1/periods/": () => ({ status: 400, detail: "У спортсмена может быть только один открытый период." }) });
     fireEvent.click(await within(await drawer()).findByRole("tab", { name: "История клубов" }));

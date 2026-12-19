@@ -93,6 +93,17 @@ export function AthleteDrawer({
 
   const openDocument = (linkId: number) => openSigned(() => api.documentLink(linkId), toast);
 
+  /** BL-62: прежняя версия становится действующей; «Отменить» возвращает прежний действующий. */
+  const makeCurrent = async (linkId: number) => {
+    try {
+      const result = await api.makeDocumentCurrent(linkId);
+      const previous = result.previous_id;
+      changed(result.card, "Документ сделан действующим", previous ? () => api.makeDocumentCurrent(previous) : undefined);
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+
   const deletePeriod = async (periodId: number) => {
     if (!card) return;
     try {
@@ -166,6 +177,7 @@ export function AthleteDrawer({
                   card={card}
                   editable={editable}
                   onOpenFile={openDocument}
+                  onMakeCurrent={makeCurrent}
                   onDialog={(target) => setDialog({ kind: "document", target })}
                 />
               )}
@@ -350,13 +362,18 @@ function DocumentsTab({
   card,
   editable,
   onOpenFile,
+  onMakeCurrent,
   onDialog,
 }: {
   card: AthleteCard;
   editable: boolean;
   onOpenFile: (linkId: number) => void;
+  onMakeCurrent: (linkId: number) => void;
   onDialog: (target: DocTarget) => void;
 }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const canMakeCurrent = (d: AthleteCard["documents"][number]) =>
+    !d.is_actual && d.type !== "other" && !(d.valid_until && d.valid_until < today);
   return (
     <>
       {card.season_documents.map((d) => (
@@ -409,11 +426,23 @@ function DocumentsTab({
                     {d.comment ? ` · ${d.comment}` : ""}
                   </small>
                 </div>
-                {d.has_file && (
-                  <button type="button" className="ib" aria-label={`${d.label}: открыть файл от ${formatDate(d.created_at)}`} onClick={() => onOpenFile(d.id)}>
-                    <Icon name="eye" />
-                  </button>
-                )}
+                <div className="row-acts">
+                  {d.has_file && (
+                    <button type="button" className="ib" aria-label={`${d.label}: открыть файл от ${formatDate(d.created_at)}`} onClick={() => onOpenFile(d.id)}>
+                      <Icon name="eye" />
+                    </button>
+                  )}
+                  {editable && canMakeCurrent(d) && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      aria-label={`${d.label} от ${formatDate(d.created_at)}: сделать действующим`}
+                      onClick={() => onMakeCurrent(d.id)}
+                    >
+                      Сделать действующим
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
         </>

@@ -268,6 +268,38 @@ def attach_document(athlete: Athlete, document, data: dict, *, organization, act
     return link
 
 
+@transaction.atomic
+def make_current(link: AthleteDocument, *, organization, actor) -> int | None:
+    """«Сделать действующим» прежнюю версию (BL-62): поля документа не меняются, прежний действующий — в историю.
+
+    Возвращает id прежнего действующего документа того же типа (для «Отменить») или None.
+    """
+    if link.doc_type == DocumentType.OTHER:
+        raise ActionError("«Прочее» не бывает действующим.")
+    if link.is_actual:
+        raise ActionError("Документ уже действующий.")
+    if link.doc_type in ds.DATED and link.valid_until and link.valid_until < timezone.localdate():
+        raise ActionError("Срок документа истёк — загрузите новый или исправьте срок.")
+    current = (
+        AthleteDocument.objects.select_for_update()
+        .filter(athlete_id=link.athlete_id, doc_type=link.doc_type, is_actual=True)
+        .exclude(pk=link.pk)
+    )
+    previous = current.values_list("pk", flat=True).first()
+    current.update(is_actual=False)
+    link.is_actual = True
+    link.save(update_fields=["is_actual"])
+    audit(
+        organization,
+        actor,
+        "manage_document_make_current",
+        "athlete_document",
+        link.pk,
+        **_actor_payload(link.athlete, doc_type=link.doc_type, previous=previous),
+    )
+    return previous
+
+
 def document_state(link: AthleteDocument) -> dict:
     return {name: getattr(link, name) for name in DOCUMENT_FIELDS}
 

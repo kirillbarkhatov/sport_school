@@ -282,6 +282,13 @@ class DocumentUpdateResultSerializer(serializers.Serializer):
     before = DocumentUpdateSerializer(help_text="Прежние значения — для отмены")
 
 
+class MakeCurrentResultSerializer(serializers.Serializer):
+    card = AthleteCardSerializer()
+    previous_id = serializers.IntegerField(
+        allow_null=True, help_text="Прежний действующий документ того же типа — для «Отменить»"
+    )
+
+
 class DocumentLinkSerializer(serializers.Serializer):
     url = serializers.CharField()
     expires_in = serializers.IntegerField()

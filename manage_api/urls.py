@@ -22,6 +22,9 @@ urlpatterns = [
     path("athletes/<int:athlete_id>/photo/", views.PhotoView.as_view(), name="athlete-photo"),
     path("documents/<int:link_id>/", views.DocumentView.as_view(), name="document"),
     path("documents/<int:link_id>/link/", views.DocumentLinkView.as_view(), name="document-link"),
+    path(
+        "documents/<int:link_id>/make-current/", views.DocumentMakeCurrentView.as_view(), name="document-make-current"
+    ),
     path("documents/file/<str:token>/", views.DocumentFileView.as_view(), name="document-file"),
     path("periods/<int:period_id>/", views.PeriodView.as_view(), name="period"),
     path("files/", views.FilesView.as_view(), name="files"),
