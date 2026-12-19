@@ -3,10 +3,11 @@ import { NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { csrfToken, ManageApi, ManageApiError, type Me } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
 import { Ctx } from "./context";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { RosterPage } from "./Roster";
 import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
 import { AccessPage, ReviewPage } from "./Staff";
+import { CoachPage } from "./Coach";
 import { Select } from "./Select";
 
 type Theme = "auto" | "light" | "dark";
@@ -107,19 +108,33 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           </div>
         </div>
         <nav aria-label="Разделы">
-          <NavLink to="/" end className={({ isActive }) => (isActive ? "on" : "")}><Icon name="users" />Состав</NavLink>
-          <NavLink to="/files" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="inbox" />Файлы без спортсмена</NavLink>
-          <NavLink to="/former" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="clock" />Бывшие</NavLink>
-          {me.features.roster_transfer && (
-            <NavLink to="/transfer" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="swap" />Перенос состава</NavLink>
+          {me.features.coach_only ? (
+            <NavLink to="/" end className={({ isActive }) => (isActive ? "on" : "")}><Icon name="ski" />Тренировки</NavLink>
+          ) : (
+            <>
+            <NavLink to="/" end className={({ isActive }) => (isActive ? "on" : "")}><Icon name="users" />Состав</NavLink>
+            <NavLink to="/files" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="inbox" />Файлы без спортсмена</NavLink>
+            <NavLink to="/former" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="clock" />Бывшие</NavLink>
+            {me.features.roster_transfer && (
+              <NavLink to="/transfer" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="swap" />Перенос состава</NavLink>
+            )}
+            <NavLink to="/review" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="check" />Проверка загрузок</NavLink>
+            <NavLink to="/access" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="key" />Доступ</NavLink>
+            <NavLink to="/exports" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="dl" />Выгрузки</NavLink>
+              {me.features.coach_view && (
+                <NavLink to="/coach" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="ski" />Тренер</NavLink>
+              )}
+            </>
           )}
-          <NavLink to="/review" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="check" />Проверка загрузок</NavLink>
-          <NavLink to="/access" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="key" />Доступ</NavLink>
-          <NavLink to="/exports" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="dl" />Выгрузки</NavLink>
         </nav>
       </header>
       <main>
         {value.readOnly && <div className="banner">Сезон {seasons(me, season)} — только просмотр</div>}
+        {me.features.coach_only ? (
+          <Routes>
+            <Route path="*" element={<CoachPage />} />
+          </Routes>
+        ) : (
         <Routes>
           <Route path="/" element={<RosterPage />} />
           <Route path="/athletes/:id" element={<RosterPage />} />
@@ -130,8 +145,10 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           <Route path="/exports" element={<ExportsPage />} />
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/access" element={<AccessPage />} />
+          {me.features.coach_view && <Route path="/coach" element={<CoachPage />} />}
           <Route path="*" element={<RosterPage />} />
         </Routes>
+        )}
       </main>
       {toastState && (
         <div className="toast" role="status">

@@ -15,6 +15,9 @@ export type AthleteCard = components["schemas"]["AthleteCard"];
 export type AthleteDetail = components["schemas"]["AthleteDetail"];
 export type Training = components["schemas"]["Training"];
 export type DocumentChip = components["schemas"]["DocumentChip"];
+export type DocumentCard = components["schemas"]["DocumentCard"];
+export type UploadType = components["schemas"]["UploadType"];
+export type Start = components["schemas"]["Start"];
 export type AthleteDocuments = components["schemas"]["AthleteDocuments"];
 export type Submission = components["schemas"]["Submission"];
 export type FileLink = components["schemas"]["FileLink"];
@@ -69,13 +72,20 @@ export class CabinetApi {
     this.request<Me>("POST", "/consent/", { body, withInitData: true });
   revokeConsent = () => this.request<Me>("POST", "/consent/revoke/");
   documents = (id: number) => this.request<AthleteDocuments>("GET", `/athletes/${id}/documents/`);
-  uploadDocument = (id: number, docType: string, file: File) => {
+  uploadDocument = (id: number, docType: string, file: File, validUntil?: string | null) => {
     const form = new FormData();
     form.append("doc_type", docType);
     form.append("file", file);
+    if (validUntil) form.append("valid_until", validUntil);
     return this.request<Submission>("POST", `/athletes/${id}/documents/`, { form });
   };
   fileLink = (submissionId: number) => this.request<FileLink>("POST", `/submissions/${submissionId}/link/`);
+  starts = (id: number) => this.request<Start[]>("GET", `/athletes/${id}/starts/`);
+  startDocumentLink = (athleteId: number, docId: number) =>
+    this.request<FileLink>("POST", `/athletes/${athleteId}/starts/documents/${docId}/link/`);
+  /** Действующий документ или прежняя версия из карточки (BL-44). */
+  documentLink = (athleteId: number, linkId: number) =>
+    this.request<FileLink>("POST", `/athletes/${athleteId}/documents/${linkId}/link/`);
 
   private async request<T>(
     method: string,

@@ -13,7 +13,7 @@ from django.utils import timezone
 from access.services import REPRESENTATIVE_RELATIONS
 from organizations.models import Membership
 from school import clubs, document_status
-from school.models import Class, ClassEnrollment, FamilyMember
+from school.models import Class, ClassEnrollment, DocumentType, FamilyMember
 
 TRAINING_DAYS = 14
 # Документы в карточке спортсмена — документы сезона (school.document_status), с BL-40 и ОМС
@@ -150,3 +150,72 @@ def profile(person, user) -> dict:
         "phone": (person.phone if person else "") or "",
         "email": (person.email if person else "") or "",
     }
+
+
+# --- Карточки документов (BL-53, макет К3) -----------------------------------------------------------------
+
+
+def status_words(status: str, link, today: dt.date) -> str:
+    """Статус словами для родителя — без значков и «?»."""
+    if link is None:
+        return "нет документа — загрузите"
+    paper = link.document_id is None
+    until = link.valid_until
+    if link.doc_type not in document_status.DATED:
+        return "есть у клуба (бумажный оригинал)" if paper else "есть"
+    if status == document_status.NO_DATE:
+        text = "срок не указан — уточняем у клуба"
+    elif status == document_status.EXPIRED:
+        text = f"истёк {until:%d.%m.%Y} — загрузите новый"
+    elif status == document_status.EXPIRING:
+        text = f"истекает {until:%d.%m.%Y} — пора обновить"
+    else:
+        text = f"действует до {until:%d.%m.%Y}"
+    return f"{text} · есть у клуба (бумажный оригинал)" if paper else text
+
+
+def document_cards(athlete, today: dt.date, *, user, health_files: bool) -> list[dict]:
+    from cabinet.models import DocumentSubmission
+
+    from .submissions import HEALTH_TYPES
+
+    links = list(
+        athlete.documents.filter(doc_type__in=CARD_DOCUMENTS).select_related("document").order_by("-created_at")
+    )
+    actual = document_status.actual_documents([athlete.pk], CARD_DOCUMENTS)
+    pending = set(
+        DocumentSubmission.objects.filter(
+            athlete=athlete, submitted_by=user, status=DocumentSubmission.Status.PENDING
+        ).values_list("doc_type", flat=True)
+    )
+    cards = []
+    for doc_type in CARD_DOCUMENTS:
+        link = actual.get((athlete.pk, doc_type))
+        status = document_status.status_for(doc_type, link, today)
+        viewable = doc_type not in HEALTH_TYPES or health_files
+        cards.append(
+            {
+                "type": doc_type,
+                "label": DocumentType(doc_type).label,
+                "status": status,
+                "text": status_words(status, link, today),
+                "valid_until": link.valid_until if link else None,
+                "has_file": bool(link and link.document_id),
+                "paper_original": bool(link and link.paper_original),
+                "link_id": link.pk if link else None,
+                "can_open": bool(link and link.document_id and viewable),
+                "pending": doc_type in pending,
+                "history": [
+                    {
+                        "id": h.pk,
+                        "created_at": h.created_at,
+                        "valid_until": h.valid_until,
+                        "has_file": h.document_id is not None,
+                        "can_open": bool(h.document_id and viewable),
+                    }
+                    for h in links
+                    if h.doc_type == doc_type and (link is None or h.pk != link.pk)
+                ][:10],
+            }
+        )
+    return cards

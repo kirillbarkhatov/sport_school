@@ -42,10 +42,10 @@ from school.models import (
 from users import site_access
 from users.models import UserPersonLink
 
-from . import actions, exports, files, sections, staff
+from . import actions, coach, exports, files, sections, staff
 from . import roster as builders
 from . import serializers as s
-from .permissions import IsClubStaff, organization_of
+from .permissions import IsClubStaff, IsCoachView, IsSiteUser, organization_of
 
 SEASONS_BACK = 6
 
@@ -94,6 +94,8 @@ def _season(value: str) -> dict:
 
 
 class MeView(ManageView):
+    permission_classes = [IsSiteUser]
+
     @extend_schema(operation_id="me", responses={200: s.MeSerializer, 403: s.ErrorSerializer})
     def get(self, request):
         user, organization = request.user, self.organization
@@ -116,6 +118,7 @@ class MeView(ManageView):
                 "features": {
                     "legacy_site": site_access.is_superuser(user),
                     "coach_view": site_access.coach_enabled(organization),
+                    "coach_only": not (site_access.is_superuser(user) or site_access.staff_roles(user, organization)),
                     "roster_transfer": today.month in (9, 10),
                     "file_delete": site_access.file_delete_enabled(organization),
                 },
@@ -811,3 +814,35 @@ class AccessActionView(WriteView):
             return Response({"detail": "Доступ закрыт"})
         except access_services.AccessError as exc:
             return _bad(exc)
+
+
+# --- C5: вид тренера --------------------------------------------------------------------------------------
+
+
+class CoachView(ManageView):
+    permission_classes = [IsCoachView]
+
+    @extend_schema(operation_id="coach", responses={200: s.CoachOverviewSerializer, 403: s.ErrorSerializer})
+    def get(self, request):
+        return Response(coach.overview(request.user, self.organization))
+
+
+class AttendanceView(ManageView):
+    permission_classes = [IsCoachView]
+
+    @extend_schema(
+        operation_id="coach_attendance",
+        request=s.AttendanceSerializer,
+        responses={200: s.AttendanceSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, class_id: int):
+        serializer = s.AttendanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            status = coach.mark(request.user, self.organization, class_id, data["athlete_id"], data["status"])
+        except LookupError as exc:
+            raise Http404 from exc
+        except coach.CoachError as exc:
+            return _bad(exc)
+        return Response({"athlete_id": data["athlete_id"], "status": status})

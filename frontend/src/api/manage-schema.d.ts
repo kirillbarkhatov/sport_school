@@ -206,6 +206,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/coach/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["coach"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/coach/classes/{class_id}/attendance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["coach_attendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/documents/{link_id}/": {
         parameters: {
             query?: never;
@@ -631,13 +663,64 @@ export interface components {
             first_season?: string;
             group_ids?: number[];
         };
+        Attendance: {
+            athlete_id: number;
+            status: components["schemas"]["AttendanceStatusEnum"];
+        };
+        AttendanceRequest: {
+            athlete_id: number;
+            status: components["schemas"]["AttendanceStatusEnum"];
+        };
+        /**
+         * @description * `confirmed` - confirmed
+         *     * `declined` - declined
+         *     * `unknown` - unknown
+         * @enum {string}
+         */
+        AttendanceStatusEnum: "confirmed" | "declined" | "unknown";
+        Attendee: {
+            athlete_id: number;
+            name: string;
+            status: components["schemas"]["AttendanceStatusEnum"];
+        };
+        CoachAthlete: {
+            id: number;
+            name: string;
+            documents: components["schemas"]["DocCell"][];
+        };
+        CoachClass: {
+            id: number;
+            /** Format: date-time */
+            start: string;
+            duration: number;
+            group: string;
+            location: string;
+            attendees: components["schemas"]["Attendee"][];
+        };
+        CoachGroup: {
+            id: number;
+            name: string;
+            athletes: components["schemas"]["CoachAthlete"][];
+        };
+        CoachOverview: {
+            groups: components["schemas"]["CoachGroup"][];
+            today: components["schemas"]["CoachClass"][];
+            starts: components["schemas"]["CoachStart"][];
+        };
+        CoachStart: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date: string | null;
+            athletes: string[];
+        };
         Count: {
             count: number;
         };
         DocCell: {
             type: string;
             label: string;
-            status: components["schemas"]["StatusEnum"];
+            status: components["schemas"]["DocStatusEnum"];
             /** @description Статус словами */
             text: string;
             /** Format: date */
@@ -647,6 +730,15 @@ export interface components {
             has_file: boolean;
             paper_original: boolean;
         };
+        /**
+         * @description * `ok` - ok
+         *     * `expiring` - expiring
+         *     * `expired` - expired
+         *     * `missing` - missing
+         *     * `no_date` - no_date
+         * @enum {string}
+         */
+        DocStatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
         DocSummary: {
             type: string;
             label: string;
@@ -711,7 +803,10 @@ export interface components {
         Features: {
             /** @description Ссылка «Прежний интерфейс сайта» — только суперпользователю */
             legacy_site: boolean;
+            /** @description Вид тренера включён владельцем (BL-60) */
             coach_view: boolean;
+            /** @description Пользователь — только тренер: доступен лишь вид тренера */
+            coach_only: boolean;
             /** @description «Перенос состава» — 1 сентября – 31 октября */
             roster_transfer: boolean;
             /** @description Удаление файлов включает владелец */
@@ -948,6 +1043,13 @@ export interface components {
             doc_type: string;
             label: string;
             dated: boolean;
+            /** @description Фото спортсмена: принять — без типа и срока */
+            photo: boolean;
+            /**
+             * Format: date
+             * @description Срок по словам представителя
+             */
+            proposed_valid_until: string | null;
             submitted_by: string;
             /** Format: date-time */
             created_at: string;
@@ -1006,15 +1108,6 @@ export interface components {
             is_member: boolean;
             same_birth: boolean;
         };
-        /**
-         * @description * `ok` - ok
-         *     * `expiring` - expiring
-         *     * `expired` - expired
-         *     * `missing` - missing
-         *     * `no_date` - no_date
-         * @enum {string}
-         */
-        StatusEnum: "ok" | "expiring" | "expired" | "missing" | "no_date";
         Transfer: {
             /** @description 1 сентября – 31 октября */
             open: boolean;
@@ -1464,6 +1557,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarAthlete"][];
+                };
+            };
+        };
+    };
+    coach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachOverview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    coach_attendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                class_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AttendanceRequest"];
+                "multipart/form-data": components["schemas"]["AttendanceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attendance"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

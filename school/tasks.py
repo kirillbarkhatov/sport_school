@@ -380,11 +380,71 @@ def _needs_analysis(document: Document, *, force: bool = False) -> bool:
     if not analysis.is_analyzed_successfully:
         return True
 
+    # BL-19: содержимое не менялось — правка карточки документа (updated_at) не повод для нового анализа
+    if analysis.content_hash_snapshot and document.content_hash:
+        return analysis.content_hash_snapshot != document.content_hash
+
     snapshot = analysis.document_updated_at_snapshot
     if snapshot is None:
         return True
 
     return snapshot < document.updated_at
+
+
+# Поля результата анализа, которые переносятся на копию того же файла (BL-19)
+_REUSED_FIELDS = ("doc_type", "confidence", "title", "extracted", "issues", "raw_response")
+
+
+def _reuse_previous_analysis(document: Document) -> bool:
+    """Тот же файл (по `content_hash`) уже успешно разобран в этой организации — переносим результат без AI.
+
+    Привязку (`auto_bound`, `bound_*`) не переносим: у копии свой контекст, её решает обычный поток.
+    """
+    if not document.content_hash:
+        return False
+    source = (
+        DocumentAIAnalysis.objects.filter(
+            is_analyzed_successfully=True,
+            document__content_hash=document.content_hash,
+            document__organization_id=document.organization_id,
+        )
+        .exclude(document_id=document.pk)
+        .order_by("-analyzed_at")
+        .first()
+    )
+    if source is None:
+        return False
+    defaults = {field: getattr(source, field) for field in _REUSED_FIELDS}
+    defaults.update(
+        status=source.status,
+        request_id=f"reused:{source.document_id}",
+        error_stage=None,
+        error_message=None,
+        source_persistent_url=get_document_persistent_url(document),
+        auto_bound=False,
+        bound_entity_type=None,
+        bound_entity_id=None,
+        bound_at=None,
+        is_analyzed_successfully=True,
+        document_updated_at_snapshot=document.updated_at,
+        content_hash_snapshot=document.content_hash,
+        analyzed_at=timezone.now(),
+    )
+    DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
+    logger.info("docs-ai reused analysis document_id=%s source_document_id=%s", document.pk, source.document_id)
+    return True
+
+
+def _select_for_analysis(documents, *, force: bool) -> list[Document]:
+    """Документы, которые действительно уйдут в AI: без свежего анализа и без готового результата того же файла."""
+    selected = []
+    for document in documents:
+        if not _needs_analysis(document, force=force):
+            continue
+        if not force and _reuse_previous_analysis(document):
+            continue
+        selected.append(document)
+    return selected
 
 
 def _document_context_key(document: Document) -> str:
@@ -488,6 +548,7 @@ def _upsert_analysis_error(
         "source_signed_url_hash": source_signed_url_hash,
         "is_analyzed_successfully": False,
         "document_updated_at_snapshot": document.updated_at,
+        "content_hash_snapshot": document.content_hash or None,
         "analyzed_at": timezone.now(),
     }
     DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
@@ -502,6 +563,7 @@ def _upsert_analysis_pending(*, document: Document, request_id: str = "") -> Non
         "source_persistent_url": get_document_persistent_url(document),
         "is_analyzed_successfully": False,
         "document_updated_at_snapshot": document.updated_at,
+        "content_hash_snapshot": document.content_hash or None,
     }
     DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
 
@@ -541,6 +603,7 @@ def _apply_result_to_analysis(
             "bound_at": None,
             "is_analyzed_successfully": True,
             "document_updated_at_snapshot": document.updated_at,
+            "content_hash_snapshot": document.content_hash or None,
             "analyzed_at": timezone.now(),
         }
         DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
@@ -577,6 +640,7 @@ def _apply_result_to_analysis(
             "bound_at": None,
             "is_analyzed_successfully": False,
             "document_updated_at_snapshot": document.updated_at,
+            "content_hash_snapshot": document.content_hash or None,
             "analyzed_at": timezone.now(),
         }
         DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
@@ -603,6 +667,7 @@ def _apply_result_to_analysis(
         "bound_at": None,
         "is_analyzed_successfully": False,
         "document_updated_at_snapshot": document.updated_at,
+        "content_hash_snapshot": document.content_hash or None,
         "analyzed_at": timezone.now(),
     }
     DocumentAIAnalysis.objects.update_or_create(document=document, defaults=defaults)
@@ -626,7 +691,7 @@ def create_documents_ai_job(
     if document_ids:
         queryset = queryset.filter(id__in=document_ids)
 
-    documents = [doc for doc in queryset if _needs_analysis(doc, force=force)]
+    documents = _select_for_analysis(queryset, force=force)
     job = DocumentAIJob.objects.create(
         created_by_id=created_by_id,
         force=force,
@@ -679,7 +744,7 @@ def enqueue_documents_for_ai_analysis(
     if document_ids:
         queryset = queryset.filter(id__in=document_ids)
 
-    documents = [doc for doc in queryset if _needs_analysis(doc, force=force)]
+    documents = _select_for_analysis(queryset, force=force)
     if not documents:
         logger.info("docs-ai enqueue skipped: no documents to analyze")
         _refresh_job_status(job_id)
@@ -772,11 +837,9 @@ def analyze_documents_batch_task(
     force: bool = False,
     job_id: str | None = None,
 ) -> dict[str, Any]:
-    documents = [
-        document
-        for document in Document.objects.filter(id__in=document_ids).select_related("ai_analysis").order_by("id")
-        if _needs_analysis(document, force=force)
-    ]
+    documents = _select_for_analysis(
+        Document.objects.filter(id__in=document_ids).select_related("ai_analysis").order_by("id"), force=force
+    )
     if not documents:
         logger.info("docs-ai batch skipped request_id=%s reason=no_documents_to_analyze", request_id)
         _refresh_job_status(job_id)

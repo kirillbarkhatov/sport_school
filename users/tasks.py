@@ -10,6 +10,8 @@ from django.utils import timezone
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
 from config.settings import BOT_TOKEN
+from organizations.auth import AUTOGEN_EMAIL_SUFFIX
+from tg_bot.services import delivery_stats
 from tg_bot.services.notifications import notify_admins_bot, notify_managers_bot
 from users.models import UserPersonLink, UserPersonLinkStatus
 
@@ -94,11 +96,17 @@ def _daily_range(target_date):
     return start, end
 
 
+def _real_email(user) -> str:
+    """Служебный адрес `<tg_id>@autogen.local` (BL-26) в отчёт не попадает."""
+    email = (user.email or "").strip()
+    return "" if email.lower().endswith(AUTOGEN_EMAIL_SUFFIX) else email
+
+
 def _format_bot_activity_entry(user) -> str:
-    display_name = (
-        user.display_name() if hasattr(user, "display_name") else (user.get_full_name() or user.email or str(user.pk))
-    )
-    email = user.email or "—"
+    display_name = user.display_name() if hasattr(user, "display_name") else (user.get_full_name() or "")
+    email = _real_email(user)
+    if not display_name or display_name == user.email:
+        display_name = email or f"пользователь {user.pk}"
     if getattr(user, "tg_username", None):
         telegram_ref = f"@{user.tg_username}"
     elif getattr(user, "tg_id", None):
@@ -106,11 +114,35 @@ def _format_bot_activity_entry(user) -> str:
     else:
         telegram_ref = "—"
     last_seen = getattr(user, "last_bot_interaction_at", None)
-    if last_seen:
-        seen_display = timezone.localtime(last_seen).strftime("%H:%M")
-    else:
-        seen_display = "—"
-    return f"• {display_name} — email: {email}, telegram: {telegram_ref}, время: {seen_display}"
+    seen_display = timezone.localtime(last_seen).strftime("%H:%M") if last_seen else "—"
+    parts = [f"telegram: {telegram_ref}"]
+    if email and email != display_name:
+        parts.append(f"email: {email}")
+    parts.append(f"время: {seen_display}")
+    return f"• {display_name} — {', '.join(parts)}"
+
+
+def build_bot_activity_report(today) -> tuple[str, int]:
+    """Ежедневный отчёт (BL-26): действия пользователей, успешные отправки и ошибки доставки — отдельными блоками."""
+    start, end = _daily_range(today)
+    users_today = list(
+        User.objects.filter(last_bot_interaction_at__gte=start, last_bot_interaction_at__lt=end).order_by(
+            "last_bot_interaction_at"
+        )
+    )
+    lines = [f"📊 Бот за {today.strftime('%d.%m.%Y')}", "", f"Действия пользователей: {len(users_today)}"]
+    if not users_today:
+        lines.append("За сегодня взаимодействий не зафиксировано.")
+    lines.extend(_format_bot_activity_entry(user) for user in users_today)
+
+    stats = delivery_stats.snapshot(today)
+    sent = sum(v["ok"] for v in stats.values())
+    failed = sum(v["fail"] for v in stats.values())
+    lines += ["", f"Отправлено ботом: {sent}"]
+    lines.extend(f"• {delivery_stats.KINDS[k]}: {v['ok']}" for k, v in stats.items() if v["ok"])
+    lines += ["", f"Ошибки доставки: {failed}"]
+    lines.extend(f"• {delivery_stats.KINDS[k]}: {v['fail']}" for k, v in stats.items() if v["fail"])
+    return "\n".join(lines), len(users_today)
 
 
 @shared_task
@@ -120,32 +152,10 @@ def notify_bot_activity_daily_task() -> int:
         return 0
 
     today = timezone.localdate()
-    start, end = _daily_range(today)
-    users_today = list(
-        User.objects.filter(
-            last_bot_interaction_at__gte=start,
-            last_bot_interaction_at__lt=end,
-        ).order_by("last_bot_interaction_at")
-    )
-
-    lines = [f"📊 Активность бота за {today.strftime('%d.%m.%Y')}"]
-    lines.append("")
-    if not users_today:
-        lines.append("За сегодня взаимодействий не зафиксировано.")
-    else:
-        for user in users_today:
-            lines.append(_format_bot_activity_entry(user))
-        lines.append("")
-        lines.append(f"Всего пользователей: {len(users_today)}")
-
-    message = "\n".join(lines)
+    message, count = build_bot_activity_report(today)
     async_to_sync(notify_admins_bot)(Bot(token=BOT_TOKEN), message)
-    logger.info(
-        "Отправлен отчёт об активности бота за %s (участников: %s)",
-        today,
-        len(users_today),
-    )
-    return len(users_today)
+    logger.info("Отправлен отчёт об активности бота за %s (участников: %s)", today, count)
+    return count
 
 
 @shared_task

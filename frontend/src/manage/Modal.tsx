@@ -1,6 +1,6 @@
 /** Окно поверх страницы (BL-58): заголовок, тело, кнопки; Esc и клик по фону закрывают, фокус — в окно. */
 import { useEffect, useRef, type ReactNode } from "react";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 
 export function Modal({
   title,

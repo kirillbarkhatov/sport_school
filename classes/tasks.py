@@ -17,6 +17,7 @@ from organizations.externals import mailing_recipients
 from organizations.scoping import users_in_organization
 from school.choices import ClassCoachStatus
 from school.models import Class
+from tg_bot.services import delivery_stats
 from tg_bot.services.notifications import notify_coaches_bot
 from tg_bot.services.reminders import (
     build_training_reminder_markup,
@@ -158,7 +159,9 @@ def send_training_reminders_task() -> int:
                     exc,
                 )
                 log_entry.delete()
+                delivery_stats.record("reminders", ok=False)
             else:
                 sent_messages += 1
+                delivery_stats.record("reminders", ok=True)
 
     return sent_messages

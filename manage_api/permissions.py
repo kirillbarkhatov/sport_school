@@ -18,3 +18,22 @@ class IsClubStaff(BasePermission):
         if site_access.is_superuser(user):
             return True
         return bool(site_access.staff_roles(user, organization_of(request)))
+
+
+class IsSiteUser(BasePermission):
+    """Сотрудник или тренер при включённом виде тренера — для `me`."""
+
+    message = "Нужна роль сотрудника клуба."
+
+    def has_permission(self, request, view):
+        return site_access.can_use_site(request.user, organization_of(request))
+
+
+class IsCoachView(BasePermission):
+    """Вид тренера (BL-60): только при включённом флаге организации; тренер или сотрудник."""
+
+    message = "Вид тренера выключен."
+
+    def has_permission(self, request, view):
+        organization = organization_of(request)
+        return site_access.coach_enabled(organization) and site_access.can_use_site(request.user, organization)

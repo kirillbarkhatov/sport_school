@@ -969,6 +969,10 @@ class DocumentAIAnalysis(OrgOwned):
         null=True,
         verbose_name="Снимок updated_at документа",
     )
+    # BL-19: хеш содержимого, по которому сделан анализ; тот же хеш — повторно в AI не отправляем
+    content_hash_snapshot = models.CharField(
+        max_length=64, blank=True, null=True, verbose_name="Снимок хеша содержимого документа"
+    )
     analyzed_at = models.DateTimeField(blank=True, null=True, verbose_name="Время анализа")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Создано")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Обновлено")

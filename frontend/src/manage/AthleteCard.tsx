@@ -3,7 +3,7 @@ import type { AthleteCard, AthleteWrite } from "./api";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { AthleteForm, DocumentDialog, MergeDialog, PeriodDialog, type DocTarget } from "./Dialogs";
 import { errorText, openSigned } from "./hooks";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
 

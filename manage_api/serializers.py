@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 DOC_STATUSES = ["ok", "expiring", "expired", "missing", "no_date"]
+ATTENDANCE_STATUSES = ["confirmed", "declined", "unknown"]
 
 
 class ErrorSerializer(serializers.Serializer):
@@ -29,7 +30,8 @@ class MeOrganizationSerializer(serializers.Serializer):
 
 class FeaturesSerializer(serializers.Serializer):
     legacy_site = serializers.BooleanField(help_text="Ссылка «Прежний интерфейс сайта» — только суперпользователю")
-    coach_view = serializers.BooleanField()
+    coach_view = serializers.BooleanField(help_text="Вид тренера включён владельцем (BL-60)")
+    coach_only = serializers.BooleanField(help_text="Пользователь — только тренер: доступен лишь вид тренера")
     roster_transfer = serializers.BooleanField(help_text="«Перенос состава» — 1 сентября – 31 октября")
     file_delete = serializers.BooleanField(help_text="Удаление файлов включает владелец")
 
@@ -376,6 +378,8 @@ class ReviewPendingSerializer(serializers.Serializer):
     doc_type = serializers.CharField()
     label = serializers.CharField()
     dated = serializers.BooleanField()
+    photo = serializers.BooleanField(help_text="Фото спортсмена: принять — без типа и срока")
+    proposed_valid_until = serializers.DateField(allow_null=True, help_text="Срок по словам представителя")
     submitted_by = serializers.CharField()
     created_at = serializers.DateTimeField()
     current = serializers.CharField(help_text="Действующий документ этого типа словами")
@@ -470,3 +474,51 @@ class InvitationSerializer(serializers.Serializer):
 
 class DoneSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+# --- C5: вид тренера --------------------------------------------------------------------------------------
+
+
+class CoachAthleteSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    documents = DocCellSerializer(many=True)
+
+
+class CoachGroupSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    athletes = CoachAthleteSerializer(many=True)
+
+
+class AttendeeSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    name = serializers.CharField()
+    status = serializers.ChoiceField(choices=ATTENDANCE_STATUSES)
+
+
+class CoachClassSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    start = serializers.DateTimeField()
+    duration = serializers.IntegerField()
+    group = serializers.CharField()
+    location = serializers.CharField()
+    attendees = AttendeeSerializer(many=True)
+
+
+class CoachStartSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    date = serializers.DateField(allow_null=True)
+    athletes = serializers.ListField(child=serializers.CharField())
+
+
+class CoachOverviewSerializer(serializers.Serializer):
+    groups = CoachGroupSerializer(many=True)
+    today = CoachClassSerializer(many=True)
+    starts = CoachStartSerializer(many=True)
+
+
+class AttendanceSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    status = serializers.ChoiceField(choices=ATTENDANCE_STATUSES)

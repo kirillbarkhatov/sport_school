@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Access, AccessFamily, Invitation, Review, ReviewPending } from "./api";
 import { formatDate, STATUS_CLASS, useManage } from "./context";
 import { errorText, openSigned } from "./hooks";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { DateField, Modal } from "./Modal";
 import { Select } from "./Select";
 
@@ -109,7 +109,8 @@ function DecisionDialog({
 }) {
   const { api } = useManage();
   const [docType, setDocType] = useState(item.doc_type);
-  const [validUntil, setValidUntil] = useState<string | null>(null);
+  // срок, который предложил родитель при загрузке (BL-53), — подставляем, менеджер проверяет по документу
+  const [validUntil, setValidUntil] = useState<string | null>(item.proposed_valid_until ?? null);
   const [reason, setReason] = useState("");
   const [other, setOther] = useState("");
   const [error, setError] = useState("");
@@ -133,7 +134,7 @@ function DecisionDialog({
 
   return (
     <Modal
-      title={mode === "accept" ? "Принять документ" : "Отклонить документ"}
+      title={mode === "accept" ? (item.photo ? "Принять фото" : "Принять документ") : item.photo ? "Отклонить фото" : "Отклонить документ"}
       onClose={onClose}
       footer={
         <>
@@ -149,13 +150,17 @@ function DecisionDialog({
       <p style={{ margin: 0 }}>
         {item.athlete} · {item.label}
       </p>
-      {mode === "accept" ? (
+      {mode === "accept" && item.photo ? (
+        <p className="muted" style={{ margin: 0 }}>
+          Фото станет фото в карточке спортсмена; метаданные снимка (EXIF, геометка) удаляются.
+        </p>
+      ) : mode === "accept" ? (
         <>
           <div className="field">
             Тип документа
             <Select label="Тип документа" value={docType} onChange={setDocType} options={review.types} searchable={false} />
           </div>
-          {dated && <DateField label="Действует до" value={validUntil} onChange={setValidUntil} hint="Для справки и страховки срок обязателен" />}
+          {dated && <DateField label="Действует до" value={validUntil} onChange={setValidUntil} hint={item.proposed_valid_until ? "Срок указал родитель — сверьте с документом" : "Для справки и страховки срок обязателен"} />}
         </>
       ) : (
         <>

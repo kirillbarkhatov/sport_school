@@ -1,6 +1,6 @@
 /**
  * Mini App «Кабинет» (BL-37): К1 вход и состояния, К7 согласие, К2 мои спортсмены, К3 спортсмен, К6 профиль.
- * Документы (BL-38): статусы, загрузка на проверку, свои файлы. Данные — из API Кабинета, на устройстве ничего не сохраняется.
+ * Документы (BL-38, BL-53): карточка на документ, загрузка по шагам, свои файлы; фото (BL-54). Данные — из API Кабинета, на устройстве ничего не сохраняется.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
@@ -11,10 +11,14 @@ import {
   type AthleteCard,
   type AthleteDetail,
   type AthleteDocuments,
+  type DocumentCard,
   type DocumentChip,
   type Me,
+  type Start,
   type Training,
+  type UploadType,
 } from "./api";
+import { Icon, type IconName } from "../shared/icons";
 
 type Ctx = { api: CabinetApi; me: Me; setMe: (me: Me) => void };
 const CabinetContext = createContext<Ctx | null>(null);
@@ -113,12 +117,12 @@ export function ConsentScreen() {
   );
 }
 
-const CHIP: Record<DocumentChip["status"], string> = {
-  ok: "✓",
-  expiring: "⚠",
-  expired: "✕",
-  missing: "✕",
-  no_date: "?",
+const CHIP_ICON: Record<DocumentChip["status"], IconName> = {
+  ok: "check",
+  expiring: "clock",
+  expired: "alert",
+  missing: "x",
+  no_date: "clock",
 };
 
 function formatDate(value: string | null | undefined): string {
@@ -132,17 +136,33 @@ function formatDateTime(value: string): string {
   return date.toLocaleString("ru-RU", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+function chipTail(doc: DocumentChip): string {
+  if (doc.valid_until) return ` до ${formatDate(doc.valid_until)}`;
+  if (doc.status === "missing") return " — нет";
+  if (doc.status === "no_date") return " — срок уточняем";
+  return "";
+}
+
 function Chips({ documents }: { documents: DocumentChip[] }) {
   return (
     <ul className="cab-chips">
       {documents.map((doc) => (
         <li key={doc.type} className={`cab-chip cab-chip-${doc.status}`} title={doc.label}>
-          {CHIP[doc.status]} {doc.label}
-          {doc.valid_until ? ` до ${formatDate(doc.valid_until)}` : doc.status === "missing" ? " — нет" : ""}
+          <Icon name={CHIP_ICON[doc.status]} />
+          {doc.label}
+          {chipTail(doc)}
         </li>
       ))}
     </ul>
   );
+}
+
+/** Подписанную ссылку открываем сразу: в Telegram — системным браузером. */
+function openUrl(path: string) {
+  const url = new URL(path, window.location.origin).toString();
+  const tg = getTelegram();
+  if (tg?.openLink) tg.openLink(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function useLoad<T>(load: () => Promise<T>, key: string) {
@@ -176,10 +196,14 @@ export function AthletesScreen() {
       <div className="cab-head">
         <h1 className="title">Мои спортсмены</h1>
         <Link to="/profile" aria-label="Мой профиль" className="cab-icon">
-          ⚙
+          <Icon name="gear" />
         </Link>
       </div>
-      {attention > 0 && <p className="cab-warn">⚠ Документов требуют внимания: {attention}</p>}
+      {attention > 0 && (
+        <p className="cab-warn">
+          <Icon name="alert" /> Документов требуют внимания: {attention}
+        </p>
+      )}
       {data.length === 0 && (
         <p className="muted">Пока ни один спортсмен не привязан. Мы сообщили администратору.</p>
       )}
@@ -221,7 +245,7 @@ export function AthleteScreen() {
   const { api } = useCabinet();
   const { id } = useParams();
   const athleteId = Number(id);
-  const [tab, setTab] = useState<"profile" | "documents" | "trainings">("profile");
+  const [tab, setTab] = useState<"profile" | "documents" | "trainings" | "starts">("profile");
   useBackButton("/");
   const detail = useLoad<AthleteDetail>(() => api.athlete(athleteId), `athlete:${athleteId}`);
   const trainings = useLoad<Training[]>(() => api.trainings(athleteId), `trainings:${athleteId}`);
@@ -239,6 +263,7 @@ export function AthleteScreen() {
             ["profile", "Профиль"],
             ["documents", "Документы"],
             ["trainings", "Тренировки"],
+            ["starts", "Старты"],
           ] as const
         ).map(([key, label]) => (
           <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
@@ -248,6 +273,7 @@ export function AthleteScreen() {
       </nav>
       {tab === "profile" && (
         <section>
+          <PhotoBlock athleteId={athleteId} photoUrl={a.photo_url} />
           <Row label="Дата рождения" value={formatDate(a.date_of_birth)} />
           <Row label="Пол" value={a.gender} />
           <Row label="Группа" value={a.groups.join(", ")} />
@@ -260,6 +286,7 @@ export function AthleteScreen() {
         </section>
       )}
       {tab === "documents" && <DocumentsTab athleteId={athleteId} />}
+      {tab === "starts" && <StartsTab athleteId={athleteId} />}
       {tab === "trainings" && (
         <section>
           {!trainings.data && <p className="muted">Загружаем…</p>}
@@ -284,79 +311,244 @@ const SUBMISSION_STATUS: Record<string, string> = {
   rejected: "не принят",
 };
 
+const PHOTO_TYPE: UploadType = { type: "athlete_photo", label: "Фото спортсмена", health: false, dated: false };
+
+/**
+ * Загрузка по шагам (BL-53): тип → снимок или файл → «действует до» (можно «не знаю») → на проверку.
+ * Тип, заданный кнопкой карточки, первый шаг пропускает.
+ */
+export function UploadWizard({
+  athleteId,
+  types,
+  preset,
+  healthAllowed,
+  onDone,
+  onCancel,
+}: {
+  athleteId: number;
+  types: UploadType[];
+  preset?: UploadType;
+  healthAllowed: boolean;
+  onDone: (message: string) => void;
+  onCancel: () => void;
+}) {
+  const { api } = useCabinet();
+  const [chosen, setChosen] = useState<UploadType | null>(preset ?? null);
+  const [file, setFile] = useState<File | null>(null);
+  const [date, setDate] = useState("");
+  const [unknown, setUnknown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isPhoto = chosen?.type === PHOTO_TYPE.type;
+  const blocked = Boolean(chosen?.health && !healthAllowed);
+  const step = !chosen ? 1 : !file ? 2 : chosen.dated && !date && !unknown ? 3 : 4;
+  const accept = isPhoto ? "image/jpeg,image/png" : "application/pdf,image/*";
+
+  const send = () => {
+    if (!chosen || !file) return;
+    setBusy(true);
+    setError(null);
+    api
+      .uploadDocument(athleteId, chosen.type, file, chosen.dated && !unknown ? date : null)
+      .then(() =>
+        onDone(
+          isPhoto
+            ? "Фото отправлено на проверку. Когда клуб его примет, оно появится в карточке."
+            : "Документ отправлен на проверку. Решение придёт сообщением в бот.",
+        ),
+      )
+      .catch((e: unknown) => setError(e instanceof CabinetApiError ? e.message : "Не удалось отправить"))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <section className="cab-wizard" data-testid="upload-wizard">
+      <h2 className="cab-subtitle">{chosen ? `Загрузить: ${chosen.label}` : "Загрузить документ"}</h2>
+      {!preset && (
+        <fieldset className="cab-radios">
+          <legend className="muted">1. Что загружаете</legend>
+          {types.map((t) => (
+            <label key={t.type} className={`cab-radio${chosen?.type === t.type ? " active" : ""}`}>
+              <input
+                type="radio"
+                name="doc-type"
+                value={t.type}
+                checked={chosen?.type === t.type}
+                onChange={() => {
+                  setChosen(t);
+                  setDate("");
+                  setUnknown(false);
+                }}
+              />
+              {t.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {blocked && (
+        <p className="cab-warn">Справку можно загрузить, если в профиле дано согласие на сведения о здоровье.</p>
+      )}
+      {chosen && !blocked && (
+        <div className="cab-step">
+          <p className="muted">{preset ? "1" : "2"}. {isPhoto ? "Фото (JPG или PNG, до 10 МБ)" : "Снимок или файл (PDF или фото, до 20 МБ)"}</p>
+          <div className="cab-actions">
+            <label className="cab-pick">
+              <Icon name="cam" /> Сфотографировать
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                aria-label="Снять камерой"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <label className="cab-pick">
+              <Icon name="file" /> Выбрать файл
+              <input
+                type="file"
+                accept={accept}
+                aria-label="Файл документа"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+          {file && (
+            <p className="cab-note">
+              <Icon name="clip" /> {file.name}
+            </p>
+          )}
+        </div>
+      )}
+      {chosen?.dated && file && !blocked && (
+        <div className="cab-step">
+          <label className="cab-field">
+            {preset ? "2" : "3"}. Действует до
+            <input
+              type="date"
+              value={date}
+              disabled={unknown}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <label className="cab-check">
+            <input type="checkbox" checked={unknown} onChange={(e) => setUnknown(e.target.checked)} />
+            Не знаю — клуб уточнит
+          </label>
+        </div>
+      )}
+      {error && <p className="cab-error">{error}</p>}
+      <button className="cab-button" disabled={step < 4 || blocked || busy} onClick={send}>
+        {busy ? "Отправляем…" : "Отправить на проверку"}
+      </button>
+      <button className="cab-button cab-button-ghost" onClick={onCancel}>
+        Отмена
+      </button>
+    </section>
+  );
+}
+
+function DocCard({
+  card,
+  onOpen,
+  onUpload,
+}: {
+  card: DocumentCard;
+  onOpen: (linkId: number) => void;
+  onUpload: () => void;
+}) {
+  return (
+    <article className={`cab-card cab-doc cab-doc-${card.status}`} data-testid={`card-${card.type}`}>
+      <div className="cab-doc-head">
+        <span className="cab-card-title">{card.label}</span>
+        {card.paper_original && <span className="cab-badge">есть у клуба</span>}
+      </div>
+      <p className={`cab-doc-status cab-chip-${card.status}`}>
+        <Icon name={CHIP_ICON[card.status]} /> {card.text}
+      </p>
+      {card.pending && (
+        <p className="muted">
+          <Icon name="inbox" /> Ваша загрузка на проверке
+        </p>
+      )}
+      <div className="cab-actions">
+        {card.can_open && card.link_id !== null && (
+          <button className="cab-small" onClick={() => onOpen(card.link_id as number)}>
+            <Icon name="eye" /> Открыть
+          </button>
+        )}
+        <button className="cab-small" onClick={onUpload}>
+          <Icon name={card.has_file ? "swap" : "up"} /> {card.has_file ? "Заменить" : "Загрузить"}
+        </button>
+      </div>
+      {card.history.length > 0 && (
+        <details className="cab-history">
+          <summary>Прежние версии ({card.history.length})</summary>
+          {card.history.map((h) => (
+            <div key={h.id} className="cab-row">
+              <span>
+                {formatDate(h.created_at)}
+                {h.valid_until ? ` · до ${formatDate(h.valid_until)}` : ""}
+              </span>
+              {h.can_open && (
+                <button className="cab-link" aria-label={`Открыть версию от ${formatDate(h.created_at)}`} onClick={() => onOpen(h.id)}>
+                  Открыть
+                </button>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
+    </article>
+  );
+}
+
 export function DocumentsTab({ athleteId }: { athleteId: number }) {
   const { api } = useCabinet();
   const [version, setVersion] = useState(0);
   const docs = useLoad<AthleteDocuments>(() => api.documents(athleteId), `documents:${athleteId}:${version}`);
-  const [docType, setDocType] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState<{ preset?: UploadType } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   if (docs.error) return <p className="cab-warn">{docs.error.message}</p>;
   const d = docs.data;
   if (!d) return <p className="muted">Загружаем…</p>;
-  const chosen = d.upload_types.find((t) => t.type === docType);
-  const blocked = chosen?.health && !d.health_allowed;
 
-  const upload = () => {
-    if (!file || !docType) return;
-    setBusy(true);
+  const fail = (e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть");
+  const openDocument = (linkId: number) => {
+    api.documentLink(athleteId, linkId).then((link) => openUrl(link.url)).catch(fail);
+  };
+  const openSubmission = (submissionId: number) => {
+    api.fileLink(submissionId).then((link) => openUrl(link.url)).catch(fail);
+  };
+  const start = (type?: string) => {
     setMessage(null);
-    api
-      .uploadDocument(athleteId, docType, file)
-      .then(() => {
-        setMessage("Документ отправлен на проверку. Решение придёт сообщением в бот.");
-        setFile(null);
-        setDocType("");
-        setVersion((v) => v + 1);
-      })
-      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось отправить"))
-      .finally(() => setBusy(false));
+    setUpload({ preset: d.upload_types.find((t) => t.type === type) });
   };
 
-  const open = (submissionId: number) => {
-    api
-      .fileLink(submissionId)
-      .then((link) => {
-        const url = new URL(link.url, window.location.origin).toString();
-        const tg = getTelegram();
-        if (tg?.openLink) tg.openLink(url);
-        else window.open(url, "_blank", "noopener,noreferrer");
-      })
-      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
-  };
+  if (upload)
+    return (
+      <UploadWizard
+        athleteId={athleteId}
+        types={d.upload_types}
+        preset={upload.preset}
+        healthAllowed={d.health_allowed}
+        onCancel={() => setUpload(null)}
+        onDone={(text) => {
+          setUpload(null);
+          setMessage(text);
+          setVersion((v) => v + 1);
+        }}
+      />
+    );
 
   return (
     <section data-testid="documents">
-      <Chips documents={d.documents} />
-      <h2 className="cab-subtitle">Загрузить документ</h2>
-      <label className="cab-field">
-        Тип
-        <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label="Тип документа">
-          <option value="">— выберите —</option>
-          {d.upload_types.map((t) => (
-            <option key={t.type} value={t.type}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {blocked && (
-        <p className="cab-warn">Справку можно загрузить, если в профиле дано согласие на сведения о здоровье.</p>
-      )}
-      <label className="cab-field">
-        Файл (PDF или фото, до 20 МБ)
-        <input
-          type="file"
-          accept="application/pdf,image/*"
-          aria-label="Файл документа"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      </label>
-      <button className="cab-button" disabled={!file || !docType || blocked || busy} onClick={upload}>
-        {busy ? "Отправляем…" : "Отправить на проверку"}
-      </button>
       {message && <p className="cab-note" role="status">{message}</p>}
+      {d.cards.map((card) => (
+        <DocCard key={card.type} card={card} onOpen={openDocument} onUpload={() => start(card.type)} />
+      ))}
+      <button className="cab-button" onClick={() => start()}>
+        <Icon name="up" /> Загрузить документ
+      </button>
       {d.submissions.length > 0 && <h2 className="cab-subtitle">Ваши загрузки</h2>}
       {d.submissions.map((s) => (
         <div key={s.id} className="cab-row" data-testid={`submission-${s.id}`}>
@@ -366,13 +558,111 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
             {s.status === "rejected" && s.reject_reason ? `: ${s.reject_reason}` : ""}
           </span>
           {s.can_view && (
-            <button className="cab-link" onClick={() => open(s.id)}>
+            <button className="cab-link" onClick={() => openSubmission(s.id)}>
               Открыть
             </button>
           )}
         </div>
       ))}
     </section>
+  );
+}
+
+function period(s: Start): string {
+  if (!s.start) return "";
+  if (!s.end || s.end === s.start) return formatDate(s.start);
+  return `${formatDate(s.start)} – ${formatDate(s.end)}`;
+}
+
+/** «Старты» (BL-39, BL-44): заявки, документы соревнований, результаты трансляций школы. */
+export function StartsTab({ athleteId }: { athleteId: number }) {
+  const { api } = useCabinet();
+  const data = useLoad<Start[]>(() => api.starts(athleteId), `starts:${athleteId}`);
+  const [message, setMessage] = useState<string | null>(null);
+  if (data.error) return <p className="cab-warn">{data.error.message}</p>;
+  if (!data.data) return <p className="muted">Загружаем…</p>;
+  if (data.data.length === 0) return <p className="muted">Заявок на старты пока нет.</p>;
+  const open = (docId: number) =>
+    api
+      .startDocumentLink(athleteId, docId)
+      .then((link) => openUrl(link.url))
+      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
+  return (
+    <section data-testid="starts">
+      {message && <p className="cab-note" role="status">{message}</p>}
+      {data.data.map((s, i) => (
+        <article key={s.competition_id ?? `r${i}`} className="cab-card" data-testid={`start-${s.competition_id ?? i}`}>
+          <div className="cab-doc-head">
+            <span className="cab-card-title">{s.name}</span>
+            {s.upcoming && s.entered && <span className="cab-badge">заявлен</span>}
+          </div>
+          <div className="muted">
+            <Icon name="cal" /> {[period(s), s.location].filter(Boolean).join(" · ")}
+          </div>
+          {s.result_note && <p className="cab-note">Результат: {s.result_note}</p>}
+          {s.documents.length > 0 && (
+            <div className="cab-actions">
+              {s.documents.map((d) => (
+                <button key={d.id} className="cab-small" onClick={() => open(d.id)}>
+                  <Icon name="file" /> {d.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {s.results.map((r) => (
+            <div key={`${r.event_id}-${r.group}`} className="cab-row">
+              <span>
+                {r.group}
+                {r.place ? ` · ${r.place} место из ${r.of}` : ""}
+                {r.total ? ` · ${r.total}` : ""}
+              </span>
+              <a className="cab-link" href={r.live_url}>
+                Протокол
+              </a>
+            </div>
+          ))}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+/** Фото в профиле спортсмена (BL-54): показ по подписанной ссылке, загрузка — на проверку клубу. */
+function PhotoBlock({ athleteId, photoUrl }: { athleteId: number; photoUrl: string }) {
+  const { me } = useCabinet();
+  const [upload, setUpload] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (upload)
+    return (
+      <UploadWizard
+        athleteId={athleteId}
+        types={[PHOTO_TYPE]}
+        preset={PHOTO_TYPE}
+        healthAllowed={false}
+        onCancel={() => setUpload(false)}
+        onDone={(text) => {
+          setUpload(false);
+          setMessage(text);
+        }}
+      />
+    );
+  return (
+    <div className="cab-photo" data-testid="photo">
+      {photoUrl ? (
+        <img src={photoUrl} alt="Фото спортсмена" />
+      ) : (
+        <div className="cab-photo-empty">
+          <Icon name="user" />
+        </div>
+      )}
+      <div>
+        {me.consent?.photo === false && <p className="muted">Фото хранится в карточке клуба и не публикуется.</p>}
+        <button className="cab-small" onClick={() => setUpload(true)}>
+          <Icon name="cam" /> {photoUrl ? "Заменить фото" : "Загрузить фото"}
+        </button>
+        {message && <p className="cab-note" role="status">{message}</p>}
+      </div>
+    </div>
   );
 }
 

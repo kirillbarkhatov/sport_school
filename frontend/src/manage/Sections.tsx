@@ -14,7 +14,7 @@ import {
 } from "./api";
 import { formatDate, useManage } from "./context";
 import { errorText, openSigned, useOptions } from "./hooks";
-import { Icon } from "./icons";
+import { Icon } from "../shared/icons";
 import { DateField, Modal } from "./Modal";
 import { Select } from "./Select";
 

@@ -9,7 +9,7 @@ export const me: Me = {
     { value: "2026-2027", label: "2026/27" },
     { value: "2025-2026", label: "2025/26" },
   ],
-  features: { legacy_site: false, coach_view: false, roster_transfer: false, file_delete: false },
+  features: { legacy_site: false, coach_view: false, coach_only: false, roster_transfer: false, file_delete: false },
 };
 
 const cell = (type: string, status: string, text: string, has_file = true) => ({
