@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import FileResponse, Http404
@@ -43,6 +45,8 @@ from .serializers import (
     SubmissionUploadSerializer,
     TrainingSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 INIT_DATA_HEADER = OpenApiParameter(
     "X-Telegram-Init-Data",
@@ -156,7 +160,8 @@ def _me(result: access.CabinetAccess, organization) -> dict:
 def _verified_telegram(request):
     try:
         return verify_init_data(request.headers.get("X-Telegram-Init-Data", ""), settings.BOT_TOKEN or "")
-    except InitDataError:
+    except InitDataError as exc:
+        logger.warning("cabinet: initData отклонён: %s", exc)  # только причина, без данных пользователя
         return None
 
 
