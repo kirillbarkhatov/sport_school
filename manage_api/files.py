@@ -101,6 +101,23 @@ def read_document_token(token: str) -> tuple[int, int]:
         raise PermissionError("Ссылка недействительна или истекла") from exc
 
 
+_FILE_SALT = "manage.unbound.file"
+
+
+def unbound_token(document_id: int, user_id: int) -> str:
+    return signing.TimestampSigner(salt=_FILE_SALT).sign(f"{document_id}:{user_id}")
+
+
+def read_unbound_token(token: str) -> tuple[int, int]:
+    try:
+        doc_id, user_id = (
+            signing.TimestampSigner(salt=_FILE_SALT).unsign(token, max_age=DOCUMENT_LINK_SECONDS).split(":")
+        )
+        return int(doc_id), int(user_id)
+    except (signing.BadSignature, ValueError) as exc:
+        raise PermissionError("Ссылка недействительна или истекла") from exc
+
+
 def photo_url(athlete) -> str:
     person = athlete.person
     if not (person.photo and person.photo.name):

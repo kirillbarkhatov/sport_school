@@ -59,8 +59,21 @@ def staff_roles(user, organization=None) -> set[str]:
     return roles_for(user, organization) & SITE_ROLES
 
 
+def org_flag(organization, name: str) -> bool:
+    """Флаг организации в `Organization.settings` (включает владелец в админке); по умолчанию выключен."""
+    if organization is None:
+        return False
+    return bool((getattr(organization, "settings", None) or {}).get(name, False))
+
+
 def coach_enabled(organization) -> bool:
-    return bool(organization is not None and getattr(organization, "manage_coach_enabled", False))
+    """Вид тренера в /manage/ (BL-60): `settings["manage_coach_enabled"]`."""
+    return org_flag(organization, "manage_coach_enabled")
+
+
+def file_delete_enabled(organization) -> bool:
+    """Удаление файлов из очереди «Файлы без спортсмена»: `settings["manage_file_delete_enabled"]`."""
+    return org_flag(organization, "manage_file_delete_enabled")
 
 
 def can_use_site(user, organization=None) -> bool:

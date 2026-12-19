@@ -301,3 +301,66 @@ class PeriodResultSerializer(serializers.Serializer):
 
 class PhotoUploadSerializer(serializers.Serializer):
     photo = serializers.FileField(help_text="Обрезанный на клиенте кадр, JPG или PNG")
+
+
+# --- C4: разделы ------------------------------------------------------------------------------------------
+
+
+class FileHintSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    athlete = serializers.CharField()
+    doc_type = serializers.CharField(help_text="Догадка по имени файла; пусто — не ясно")
+
+
+class UnboundFileSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    size = serializers.IntegerField()
+    mime_type = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    hint = FileHintSerializer(allow_null=True)
+
+
+class UnboundListSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    items = UnboundFileSerializer(many=True)
+
+
+class FileBindSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    doc_type = serializers.CharField()
+    valid_until = serializers.DateField(required=False, allow_null=True)
+    issued_at = serializers.DateField(required=False, allow_null=True)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+class FormerAthleteSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    left = serializers.CharField(help_text="Сезон окончания последнего периода в клубе")
+    groups = serializers.ListField(child=serializers.CharField())
+    club_mark = serializers.BooleanField(help_text="В карточке человека всё ещё указан клуб")
+    needs_close = serializers.BooleanField(help_text="Остались группы или отметка клуба")
+
+
+class AthleteIdsSerializer(serializers.Serializer):
+    athlete_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+
+class CountSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+
+
+class TransferSerializer(serializers.Serializer):
+    open = serializers.BooleanField(help_text="1 сентября – 31 октября")
+    ending_season = SeasonSerializer()
+    rows = RosterRowSerializer(many=True)
+
+
+class ExportCompetitionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    date = serializers.DateField(allow_null=True)
+    entries = serializers.IntegerField()
+    upcoming = serializers.BooleanField()

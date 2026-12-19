@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from django.http import FileResponse, Http404
+from django.db import transaction
+from django.http import FileResponse, Http404, HttpResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -13,15 +14,16 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from access.services import audit
 from organizations.context import organization_context
 from organizations.permissions import roles_for
 from school import clubs, seasons
 from school import document_status as ds
 from school.merge import similar_athletes
-from school.models import Athlete, AthleteDocument, Club, ClubMembership, DocumentType, Group
+from school.models import Athlete, AthleteDocument, Club, ClubMembership, Competition, DocumentType, Group
 from users import site_access
 
-from . import actions, files
+from . import actions, exports, files, sections
 from . import roster as builders
 from . import serializers as s
 from .permissions import IsClubStaff, organization_of
@@ -96,7 +98,7 @@ class MeView(ManageView):
                     "legacy_site": site_access.is_superuser(user),
                     "coach_view": site_access.coach_enabled(organization),
                     "roster_transfer": today.month in (9, 10),
-                    "file_delete": bool(getattr(organization, "manage_file_delete_enabled", False)),
+                    "file_delete": site_access.file_delete_enabled(organization),
                 },
             }
         )
@@ -463,3 +465,161 @@ class PhotoView(WriteView):
         athlete = self.athlete(athlete_id)
         actions.delete_photo(athlete, organization=self.organization, actor=request.user)
         return Response(self.card(athlete))
+
+
+# --- C4: разделы ------------------------------------------------------------------------------------------
+
+
+class FilesView(ManageView):
+    @extend_schema(operation_id="unbound_files", responses={200: s.UnboundListSerializer})
+    def get(self, request):
+        return Response(sections.unbound(self.organization))
+
+
+class UnboundView(WriteView):
+    def document(self, document_id: int):
+        document = sections.unbound_document(document_id)
+        if document is None:
+            raise Http404
+        return document
+
+
+class FileView(UnboundView):
+    @extend_schema(
+        operation_id="delete_file",
+        responses={204: None, 403: OpenApiResponse(s.ErrorSerializer, description="Удаление включит владелец")},
+    )
+    def delete(self, request, document_id: int):
+        document = self.document(document_id)
+        if not site_access.file_delete_enabled(self.organization):
+            return Response({"detail": "Удаление включит владелец клуба."}, status=403)
+        audit(self.organization, request.user, "manage_file_delete", "document", document.pk, size=document.size)
+        name = document.file.name
+        storage = document.file.storage
+        document.delete()
+        transaction.on_commit(lambda: storage.delete(name))
+        return Response(status=204)
+
+
+class FileBindView(UnboundView):
+    @extend_schema(
+        operation_id="bind_file",
+        request=s.FileBindSerializer,
+        responses={200: s.AthleteCardSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, document_id: int):
+        document = self.document(document_id)
+        data = self.input(s.FileBindSerializer)
+        athlete = self.athlete(data["athlete_id"])
+        try:
+            sections.bind(document, athlete, data, organization=self.organization, actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response(self.card(athlete))
+
+
+class FileOpenView(UnboundView):
+    @extend_schema(
+        operation_id="unbound_file_link",
+        request=None,
+        responses={200: s.DocumentLinkSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, document_id: int):
+        document = self.document(document_id)
+        audit(self.organization, request.user, "manage_file_open", "document", document.pk)
+        token = files.unbound_token(document.pk, request.user.pk)
+        return Response(
+            {"url": reverse("manage_api:file-content", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
+        )
+
+
+class FileContentView(UnboundView):
+    @extend_schema(exclude=True)
+    def get(self, request, token: str):
+        try:
+            document_id, user_id = files.read_unbound_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        if user_id != request.user.pk:
+            raise Http404
+        document = self.document(document_id)
+        return _file_response(document.file, document.original_name or "document", document.mime_type or "")
+
+
+class FormerView(ManageView):
+    @extend_schema(operation_id="former_athletes", responses={200: s.FormerAthleteSerializer(many=True)})
+    def get(self, request):
+        return Response(sections.former(self.organization))
+
+
+class FormerCloseView(WriteView):
+    @extend_schema(operation_id="close_former", request=s.AthleteIdsSerializer, responses={200: s.CountSerializer})
+    def post(self, request):
+        data = self.input(s.AthleteIdsSerializer)
+        count = sections.close_former(self.organization, data["athlete_ids"], actor=request.user)
+        return Response({"count": count})
+
+
+class TransferView(WriteView):
+    @extend_schema(operation_id="transfer", responses={200: s.TransferSerializer})
+    def get(self, request):
+        season = sections.ending_season()
+        return Response(
+            {
+                "open": sections.transfer_open(),
+                "ending_season": _season(season),
+                "rows": builders.roster(self.organization, seasons.current_season())["rows"],
+            }
+        )
+
+    @extend_schema(
+        operation_id="transfer_leave",
+        request=s.AthleteIdsSerializer,
+        responses={200: s.CountSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request):
+        data = self.input(s.AthleteIdsSerializer)
+        try:
+            count = sections.transfer(self.organization, data["athlete_ids"], actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response({"count": count})
+
+
+def _download(content: bytes, filename: str, content_type: str) -> HttpResponse:
+    response = HttpResponse(content, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+class ExportCompetitionsView(ManageView):
+    @extend_schema(operation_id="export_competitions", responses={200: s.ExportCompetitionSerializer(many=True)})
+    def get(self, request):
+        return Response(exports.competitions(self.organization))
+
+
+class ExportView(ManageView):
+    """Файл выгрузки: roster (XLSX, ?season=), groups (XLSX), application (DOCX, ?season=)."""
+
+    KINDS = {"roster", "groups", "application"}
+
+    @extend_schema(exclude=True)
+    def get(self, request, kind: str):
+        if kind not in self.KINDS:
+            raise Http404
+        organization, season = self.organization, _season_param(request)
+        if kind == "roster":
+            return _download(*exports.roster_xlsx(organization, season, actor=request.user), exports.XLSX)
+        if kind == "groups":
+            return _download(*exports.groups_xlsx(organization, actor=request.user), exports.XLSX)
+        return _download(*exports.application_docx(organization, season, actor=request.user), exports.DOCX)
+
+
+class ExportCompetitionZipView(ManageView):
+    @extend_schema(exclude=True)
+    def get(self, request, competition_id: int):
+        competition = Competition.objects.filter(pk=competition_id, organization=self.organization).first()
+        if competition is None:
+            raise Http404
+        return _download(*exports.competition_zip(self.organization, competition, actor=request.user), exports.ZIP)

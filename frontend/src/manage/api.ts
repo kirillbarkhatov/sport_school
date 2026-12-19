@@ -20,6 +20,11 @@ export type DocumentUpdate = Schemas["PatchedDocumentUpdateRequest"];
 export type DocumentUpdateResult = Schemas["DocumentUpdateResult"];
 export type PeriodWrite = Schemas["PatchedPeriodWriteRequest"];
 export type PeriodResult = Schemas["PeriodResult"];
+export type UnboundList = Schemas["UnboundList"];
+export type UnboundFile = Schemas["UnboundFile"];
+export type FormerAthlete = Schemas["FormerAthlete"];
+export type Transfer = Schemas["Transfer"];
+export type ExportCompetition = Schemas["ExportCompetition"];
 
 export const MANAGE_API = "/api/manage/v1";
 
@@ -151,7 +156,47 @@ export class ManageApi {
   deletePhoto(id: number) {
     return this.request<AthleteCard>("DELETE", `/athletes/${id}/photo/`);
   }
+
+  files() {
+    return this.request<UnboundList>("GET", "/files/");
+  }
+
+  bindFile(documentId: number, data: { athlete_id: number; doc_type: string; valid_until?: string | null; comment?: string }) {
+    return this.request<AthleteCard>("POST", `/files/${documentId}/bind/`, data);
+  }
+
+  fileLink(documentId: number) {
+    return this.request<{ url: string; expires_in: number }>("POST", `/files/${documentId}/link/`, {});
+  }
+
+  deleteFile(documentId: number) {
+    return this.request<void>("DELETE", `/files/${documentId}/`);
+  }
+
+  former() {
+    return this.request<FormerAthlete[]>("GET", "/former/");
+  }
+
+  closeFormer(athleteIds: number[]) {
+    return this.request<{ count: number }>("POST", "/former/close/", { athlete_ids: athleteIds });
+  }
+
+  transfer() {
+    return this.request<Transfer>("GET", "/transfer/");
+  }
+
+  transferLeave(athleteIds: number[]) {
+    return this.request<{ count: number }>("POST", "/transfer/", { athlete_ids: athleteIds });
+  }
+
+  exportCompetitions() {
+    return this.request<ExportCompetition[]>("GET", "/exports/competitions/");
+  }
 }
+
+export const exportUrl = (kind: "roster" | "groups" | "application", season?: string) =>
+  `${MANAGE_API}/exports/${kind}/${season ? `?season=${encodeURIComponent(season)}` : ""}`;
+export const competitionZipUrl = (id: number) => `${MANAGE_API}/exports/competitions/${id}/documents.zip`;
 
 const optionsCache = new WeakMap<ManageApi, Promise<Options>>();
 
