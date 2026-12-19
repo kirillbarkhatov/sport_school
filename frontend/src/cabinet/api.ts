@@ -21,6 +21,9 @@ export type Start = components["schemas"]["Start"];
 export type AthleteDocuments = components["schemas"]["AthleteDocuments"];
 export type Submission = components["schemas"]["Submission"];
 export type FileLink = components["schemas"]["FileLink"];
+export type MyData = components["schemas"]["MyData"];
+export type DataChange = components["schemas"]["DataChange"];
+export type DataChangeRequest = components["schemas"]["DataChangeRequestRequest"];
 
 export const CABINET_API = "/api/cabinet/v1";
 
@@ -86,6 +89,12 @@ export class CabinetApi {
   /** Действующий документ или прежняя версия из карточки (BL-44). */
   documentLink = (athleteId: number, linkId: number) =>
     this.request<FileLink>("POST", `/athletes/${athleteId}/documents/${linkId}/link/`);
+
+  /** «Мои данные» (BL-67): телефон и e-mail — сразу, ФИО и сведения о ребёнке — на проверку менеджеру. */
+  myData = () => this.request<MyData>("GET", "/me/data/");
+  updateContacts = (body: { phone?: string; email?: string }) =>
+    this.request<MyData>("PATCH", "/me/contacts/", { body });
+  proposeChange = (body: DataChangeRequest) => this.request<MyData>("POST", "/me/changes/", { body });
 
   private async request<T>(
     method: string,

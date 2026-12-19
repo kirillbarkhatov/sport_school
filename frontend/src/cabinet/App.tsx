@@ -20,6 +20,7 @@ import {
 } from "./api";
 import { Icon, type IconName } from "../shared/icons";
 import { FileViewer, type ViewerItem } from "../shared/FileViewer";
+import { MyDataSection } from "./MyData";
 
 type Ctx = { api: CabinetApi; me: Me; setMe: (me: Me) => void };
 const CabinetContext = createContext<Ctx | null>(null);
@@ -188,7 +189,7 @@ export function AthletesScreen() {
     <main className="page" data-testid="athletes">
       <div className="cab-head">
         <h1 className="title">Мои спортсмены</h1>
-        <Link to="/profile" aria-label="Мой профиль" className="cab-icon">
+        <Link to="/profile" aria-label="Мои данные" className="cab-icon">
           <Icon name="gear" />
         </Link>
       </div>
@@ -674,7 +675,6 @@ export function ProfileScreen() {
   const { api, me, setMe } = useCabinet();
   useBackButton("/");
   const [busy, setBusy] = useState(false);
-  const p = me.profile;
   const revoke = async () => {
     if (!window.confirm("Отозвать согласие? Данные спортсменов сразу закроются.")) return;
     setBusy(true);
@@ -686,14 +686,8 @@ export function ProfileScreen() {
   };
   return (
     <main className="page" data-testid="profile">
-      <h1 className="title">Мой профиль</h1>
-      {p && (
-        <section>
-          <Row label="ФИО" value={`${p.surname} ${p.name}`.trim()} />
-          <Row label="Телефон" value={p.phone} />
-          <Row label="E-mail" value={p.email} />
-        </section>
-      )}
+      <h1 className="title">Мои данные</h1>
+      <MyDataSection api={api} />
       <h2 className="cab-subtitle">Согласия</h2>
       {me.consent ? (
         <section>

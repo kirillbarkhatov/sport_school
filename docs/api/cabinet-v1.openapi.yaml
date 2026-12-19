@@ -428,6 +428,130 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'Нет сессии или она истекла: войти заново по initData'
+  /api/cabinet/v1/me/changes/:
+    post:
+      operationId: cabinet_propose_change
+      summary: Исправление ФИО (своих или ребёнка) и даты рождения ребёнка — на проверку
+        менеджеру
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataChangeRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DataChangeRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DataChangeRequestRequest'
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyData'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет такого спортсмена среди ваших
+  /api/cabinet/v1/me/contacts/:
+    patch:
+      operationId: cabinet_my_contacts
+      summary: Телефон и e-mail — меняются сразу (журнал карточек детей)
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedContactsRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedContactsRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedContactsRequestRequest'
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyData'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
+  /api/cabinet/v1/me/data/:
+    get:
+      operationId: cabinet_my_data
+      description: '«Мои данные» (BL-67): свои ФИО и контакты, ФИО и даты рождения
+        детей, свои предложения.'
+      summary: Мои данные
+      tags:
+      - me
+      security:
+      - cabinetSession: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyData'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Нет сессии или она истекла: войти заново по initData'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Нет доступа к данным (state ≠ ready)
   /api/cabinet/v1/session/:
     post:
       operationId: cabinet_session_create
@@ -659,6 +783,26 @@ components:
         * `declined` - declined
 
         * `pending` - pending'
+    ChildData:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        date_of_birth:
+          type: string
+          description: ГГГГ-ММ-ДД или пусто
+      required:
+      - athlete_id
+      - date_of_birth
+      - middlename
+      - name
+      - surname
     Consent:
       type: object
       properties:
@@ -725,6 +869,76 @@ components:
       - sha256
       - title
       - version
+    DataChange:
+      type: object
+      properties:
+        id:
+          type: integer
+        athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: null — сведения о самом представителе
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeField'
+        comment:
+          type: string
+        status:
+          $ref: '#/components/schemas/SubmissionStatusEnum'
+        reject_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - athlete_id
+      - changes
+      - comment
+      - created_at
+      - id
+      - reject_reason
+      - status
+    DataChangeField:
+      type: object
+      properties:
+        field:
+          type: string
+        label:
+          type: string
+        old:
+          type: string
+        new:
+          type: string
+      required:
+      - field
+      - label
+      - new
+      - old
+    DataChangeRequestRequest:
+      type: object
+      properties:
+        athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: Пусто — о себе
+        surname:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          maxLength: 200
+        middlename:
+          type: string
+          maxLength: 200
+        date_of_birth:
+          type: string
+          maxLength: 20
+        comment:
+          type: string
+          maxLength: 500
     DocumentCard:
       type: object
       properties:
@@ -891,6 +1105,33 @@ components:
       - consent_text
       - profile
       - state
+    MyData:
+      type: object
+      properties:
+        self:
+          $ref: '#/components/schemas/SelfData'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildData'
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChange'
+          description: Свои предложения, последние 20
+      required:
+      - children
+      - requests
+      - self
+    PatchedContactsRequestRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          maxLength: 40
+        email:
+          type: string
+          maxLength: 254
     Profile:
       type: object
       properties:
@@ -904,6 +1145,25 @@ components:
           type: string
       required:
       - email
+      - name
+      - phone
+      - surname
+    SelfData:
+      type: object
+      properties:
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+      required:
+      - email
+      - middlename
       - name
       - phone
       - surname

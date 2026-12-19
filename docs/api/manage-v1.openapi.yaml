@@ -563,6 +563,89 @@ paths:
                 items:
                   $ref: '#/components/schemas/SimilarAthlete'
           description: ''
+  /api/manage/v1/changes/:
+    get:
+      operationId: data_changes
+      description: '«Изменения данных» (BL-67): исправления из Кабинета на проверку.'
+      tags:
+      - changes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataChanges'
+          description: ''
+  /api/manage/v1/changes/{id}/accept/:
+    post:
+      operationId: data_change_accept
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - changes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/changes/{id}/reject/:
+    post:
+      operationId: data_change_reject
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - changes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/coach/:
     get:
       operationId: coach
@@ -1744,6 +1827,102 @@ components:
           type: integer
       required:
       - count
+    DataChangeField:
+      type: object
+      properties:
+        field:
+          type: string
+        label:
+          type: string
+        old:
+          type: string
+        new:
+          type: string
+      required:
+      - field
+      - label
+      - new
+      - old
+    DataChangeItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        athlete_id:
+          type:
+          - integer
+          - 'null'
+        person_id:
+          type: integer
+        person:
+          type: string
+          description: Чьи сведения — ФИО сейчас
+        subject:
+          type: string
+          description: представитель или спортсмен
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeField'
+        comment:
+          type: string
+        status:
+          $ref: '#/components/schemas/DataChangeItemStatusEnum'
+        reject_reason:
+          type: string
+        submitted_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - athlete_id
+      - changes
+      - comment
+      - created_at
+      - id
+      - person
+      - person_id
+      - reject_reason
+      - reviewed_at
+      - status
+      - subject
+      - submitted_by
+    DataChangeItemStatusEnum:
+      enum:
+      - pending
+      - accepted
+      - rejected
+      type: string
+      description: '* `pending` - pending
+
+        * `accepted` - accepted
+
+        * `rejected` - rejected'
+    DataChanges:
+      type: object
+      properties:
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeItem'
+        decided:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeItem'
+        reasons:
+          type: array
+          items:
+            type: string
+      required:
+      - decided
+      - pending
+      - reasons
     DocCell:
       type: object
       properties:

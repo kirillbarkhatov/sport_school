@@ -21,6 +21,10 @@ from school.models import Athlete, AthleteDocument, DocumentType, FamilyMember, 
 
 DOC_TYPES = ds.SEASON_DOCUMENTS
 ACTION_LABELS = {
+    "cabinet_contacts_changed": "Представитель изменил контакты в Кабинете",
+    "data_change_proposed": "Предложено исправление данных из Кабинета",
+    "data_change_accepted": "Исправление данных принято",
+    "data_change_rejected": "Исправление данных отклонено",
     "athlete_merge": "Объединены карточки",
     "club_membership_open": "Открыт период в клубе",
     "club_membership_close": "Закрыт период в клубе",

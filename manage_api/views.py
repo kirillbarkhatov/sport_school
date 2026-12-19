@@ -20,8 +20,8 @@ from access import services as access_services
 from access.models import RepresentativeInvitation
 from access.services import audit
 from access.views import bot_start_link, qr_data_uri
-from cabinet import submissions
-from cabinet.models import DocumentSubmission
+from cabinet import data_changes, submissions
+from cabinet.models import DataChangeRequest, DocumentSubmission
 from organizations.context import organization_context
 from organizations.models import Membership
 from organizations.permissions import roles_for
@@ -771,6 +771,47 @@ class ReviewRejectView(SubmissionView):
         except submissions.SubmissionError as exc:
             return _bad(exc)
         return Response({"detail": "Документ отклонён, представителю придёт сообщение"})
+
+
+class DataChangesView(ManageView):
+    """«Изменения данных» (BL-67): исправления из Кабинета на проверку."""
+
+    @extend_schema(operation_id="data_changes", responses={200: s.DataChangesSerializer})
+    def get(self, request):
+        return Response(data_changes.review(self.organization))
+
+
+class DataChangeAcceptView(WriteView):
+    @extend_schema(
+        operation_id="data_change_accept",
+        request=None,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        try:
+            data_changes.accept(pk, reviewer=request.user, organization=self.organization)
+        except DataChangeRequest.DoesNotExist as exc:
+            raise Http404 from exc
+        except data_changes.DataChangeError as exc:
+            return _bad(exc)
+        return Response({"detail": "Изменение принято"})
+
+
+class DataChangeRejectView(WriteView):
+    @extend_schema(
+        operation_id="data_change_reject",
+        request=s.ReviewRejectSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        data = self.input(s.ReviewRejectSerializer)
+        try:
+            data_changes.reject(pk, reviewer=request.user, reason=data["reason"], organization=self.organization)
+        except DataChangeRequest.DoesNotExist as exc:
+            raise Http404 from exc
+        except data_changes.DataChangeError as exc:
+            return _bad(exc)
+        return Response({"detail": "Изменение отклонено, представителю придёт сообщение"})
 
 
 class AccessView(ManageView):

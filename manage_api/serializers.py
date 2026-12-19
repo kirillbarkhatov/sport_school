@@ -573,6 +573,37 @@ class DoneSerializer(serializers.Serializer):
     detail = serializers.CharField()
 
 
+# --- BL-67: изменения данных из Кабинета ----------------------------------------------------------------------
+
+
+class DataChangeFieldSerializer(serializers.Serializer):
+    field = serializers.CharField()
+    label = serializers.CharField()
+    old = serializers.CharField()
+    new = serializers.CharField()
+
+
+class DataChangeItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    athlete_id = serializers.IntegerField(allow_null=True)
+    person_id = serializers.IntegerField()
+    person = serializers.CharField(help_text="Чьи сведения — ФИО сейчас")
+    subject = serializers.CharField(help_text="представитель или спортсмен")
+    changes = DataChangeFieldSerializer(many=True)
+    comment = serializers.CharField()
+    status = serializers.ChoiceField(choices=["pending", "accepted", "rejected"])
+    reject_reason = serializers.CharField()
+    submitted_by = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+
+
+class DataChangesSerializer(serializers.Serializer):
+    pending = DataChangeItemSerializer(many=True)
+    decided = DataChangeItemSerializer(many=True)
+    reasons = serializers.ListField(child=serializers.CharField())
+
+
 # --- C5: вид тренера --------------------------------------------------------------------------------------
 
 

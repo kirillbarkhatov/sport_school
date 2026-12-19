@@ -7,6 +7,7 @@ import { Icon } from "../shared/icons";
 import { RosterPage } from "./Roster";
 import { ExportsPage, FilesPage, FormerPage, TransferPage } from "./Sections";
 import { AccessPage, ReviewPage } from "./Staff";
+import { ChangesPage } from "./Changes";
 import { CoachPage } from "./Coach";
 
 type Theme = "auto" | "light" | "dark";
@@ -109,6 +110,7 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
               <NavLink to="/transfer" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="swap" />Перенос состава</NavLink>
             )}
             <NavLink to="/review" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="check" />Проверка загрузок</NavLink>
+            <NavLink to="/changes" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="edit" />Изменения данных</NavLink>
             <NavLink to="/access" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="key" />Доступ</NavLink>
             <NavLink to="/exports" className={({ isActive }) => (isActive ? "on" : "")}><Icon name="dl" />Выгрузки</NavLink>
               {me.features.coach_view && (
@@ -133,6 +135,7 @@ export function ManageApp({ api = new ManageApi() }: { api?: ManageApi }) {
           <Route path="/transfer" element={<TransferPage />} />
           <Route path="/exports" element={<ExportsPage />} />
           <Route path="/review" element={<ReviewPage />} />
+          <Route path="/changes" element={<ChangesPage />} />
           <Route path="/access" element={<AccessPage />} />
           {me.features.coach_view && <Route path="/coach" element={<CoachPage />} />}
           <Route path="*" element={<RosterPage />} />

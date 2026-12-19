@@ -257,6 +257,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Изменения данных» (BL-67): исправления из Кабинета на проверку. */
+        get: operations["data_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/changes/{id}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["data_change_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/changes/{id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["data_change_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/coach/": {
         parameters: {
             query?: never;
@@ -793,6 +844,42 @@ export interface components {
         };
         Count: {
             count: number;
+        };
+        DataChangeField: {
+            field: string;
+            label: string;
+            old: string;
+            new: string;
+        };
+        DataChangeItem: {
+            id: number;
+            athlete_id: number | null;
+            person_id: number;
+            /** @description Чьи сведения — ФИО сейчас */
+            person: string;
+            /** @description представитель или спортсмен */
+            subject: string;
+            changes: components["schemas"]["DataChangeField"][];
+            comment: string;
+            status: components["schemas"]["DataChangeItemStatusEnum"];
+            reject_reason: string;
+            submitted_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+        };
+        /**
+         * @description * `pending` - pending
+         *     * `accepted` - accepted
+         *     * `rejected` - rejected
+         * @enum {string}
+         */
+        DataChangeItemStatusEnum: "pending" | "accepted" | "rejected";
+        DataChanges: {
+            pending: components["schemas"]["DataChangeItem"][];
+            decided: components["schemas"]["DataChangeItem"][];
+            reasons: string[];
         };
         DocCell: {
             type: string;
@@ -1864,6 +1951,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarAthlete"][];
+                };
+            };
+        };
+    };
+    data_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataChanges"];
+                };
+            };
+        };
+    };
+    data_change_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    data_change_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRejectRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewRejectRequest"];
+                "multipart/form-data": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

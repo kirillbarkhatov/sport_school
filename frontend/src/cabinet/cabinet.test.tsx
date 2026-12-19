@@ -342,3 +342,50 @@ describe("Кабинет: старты (BL-39, BL-44)", () => {
     expect(await within(viewer).findByRole("link", { name: "Скачать файл" })).toHaveAttribute("href", "https://storage.example/x.pdf");
   });
 });
+
+describe("Кабинет: мои данные (BL-67)", () => {
+  const data = {
+    self: { surname: "Тестова", name: "Анна", middlename: "", phone: "+70000000001", email: "" },
+    children: [{ athlete_id: 7, surname: "Тестов", name: "Иван", middlename: "", date_of_birth: "2015-03-04" }],
+    requests: [],
+  };
+
+  it("контакты сохраняются сразу, ошибка в данных ребёнка — на проверку", async () => {
+    const { impl, calls } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /me/data/": () => ({ status: 200, body: data }),
+      "PATCH /me/contacts/": () => ({ status: 200, body: { ...data, self: { ...data.self, phone: "+79000000009" } } }),
+      "POST /me/changes/": () => ({
+        status: 200,
+        body: {
+          ...data,
+          requests: [
+            {
+              id: 1, athlete_id: 7, comment: "", status: "pending", reject_reason: "", created_at: "2026-12-19T10:00:00Z",
+              changes: [{ field: "date_of_birth", label: "Дата рождения", old: "2015-03-04", new: "2015-04-05" }],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/profile");
+    const section = await screen.findByTestId("my-data");
+    fireEvent.click(within(section).getByRole("button", { name: "Изменить контакты" }));
+    fireEvent.change(within(section).getByLabelText("Телефон"), { target: { value: "8 900 000-00-09" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Сохранить" }));
+    expect(await within(section).findByText("Контакты сохранены")).toBeInTheDocument();
+    expect(within(section).getByText("+79000000009")).toBeInTheDocument();
+    const patch = calls.find((c) => c.init?.method === "PATCH")!;
+    expect(JSON.parse(String(patch.init!.body))).toEqual({ phone: "8 900 000-00-09", email: "" });
+
+    const child = within(section).getByTestId("child-7");
+    fireEvent.click(within(child).getByRole("button", { name: "Сообщить об ошибке" }));
+    fireEvent.change(within(child).getByLabelText("Дата рождения"), { target: { value: "2015-04-05" } });
+    fireEvent.click(within(child).getByRole("button", { name: "Отправить на проверку" }));
+    expect(await within(section).findByText("Отправлено на проверку")).toBeInTheDocument();
+    expect(within(section).getByText(/Дата рождения: на проверке/)).toBeInTheDocument();
+    const post = calls.find((c) => c.url.endsWith("/me/changes/"))!;
+    expect(JSON.parse(String(post.init!.body))).toMatchObject({ athlete_id: 7, date_of_birth: "2015-04-05" });
+  });
+});

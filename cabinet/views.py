@@ -32,16 +32,19 @@ from school import document_status as ds
 from school import file_links
 from school.models import Athlete, AthleteDocument, DocumentType
 
-from . import access, builders, session, starts, submissions
+from . import access, builders, data_changes, session, starts, submissions
 from .models import PHOTO, DocumentSubmission, submission_label
 from .serializers import (
     AthleteCardSerializer,
     AthleteDetailSerializer,
     AthleteDocumentsSerializer,
     ConsentRequestSerializer,
+    ContactsRequestSerializer,
+    DataChangeRequestSerializer,
     ErrorSerializer,
     FileLinkSerializer,
     MeSerializer,
+    MyDataSerializer,
     SessionSerializer,
     StartSerializer,
     SubmissionSerializer,
@@ -214,6 +217,76 @@ class MeView(CabinetView):
     )
     def get(self, request):
         return Response(MeSerializer(_me(self.access(), request.user.organization)).data)
+
+
+class MyDataView(CabinetView):
+    """«Мои данные» (BL-67): свои ФИО и контакты, ФИО и даты рождения детей, свои предложения."""
+
+    @extend_schema(
+        operation_id="cabinet_my_data",
+        summary="Мои данные",
+        responses={200: MyDataSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN},
+    )
+    def get(self, request):
+        result = self.ready_access()
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
+
+
+class MyContactsView(CabinetView):
+    @extend_schema(
+        operation_id="cabinet_my_contacts",
+        summary="Телефон и e-mail — меняются сразу (журнал карточек детей)",
+        request=ContactsRequestSerializer,
+        responses={200: MyDataSerializer, 400: ErrorSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN},
+    )
+    def patch(self, request):
+        result = self.ready_access()
+        data = ContactsRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            data_changes.update_contacts(
+                result.person,
+                actor=result.user,
+                athlete_ids=result.athlete_ids,
+                organization=request.user.organization,
+                **data.validated_data,
+            )
+        except data_changes.DataChangeError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
+
+
+class MyChangesView(CabinetView):
+    @extend_schema(
+        operation_id="cabinet_propose_change",
+        summary="Исправление ФИО (своих или ребёнка) и даты рождения ребёнка — на проверку менеджеру",
+        request=DataChangeRequestSerializer,
+        responses={200: MyDataSerializer, 400: ErrorSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def post(self, request):
+        result = self.ready_access()
+        data = DataChangeRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = dict(data.validated_data)
+        athlete_id = values.pop("athlete_id", None)
+        comment = values.pop("comment", "")
+        athlete = None
+        if athlete_id is not None:
+            if athlete_id not in result.athlete_ids:
+                raise Http404
+            athlete = Athlete.objects.select_related("person").get(pk=athlete_id)
+        try:
+            data_changes.propose(
+                result.person,
+                user=result.user,
+                athlete=athlete,
+                values=values,
+                comment=comment,
+                organization=request.user.organization,
+            )
+        except data_changes.DataChangeError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
 
 
 class ConsentView(CabinetView):

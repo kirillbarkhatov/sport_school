@@ -56,3 +56,34 @@ def send_document_reminders() -> int:
     from . import reminders
 
     return reminders.send_due()
+
+
+@shared_task(acks_late=False)
+def notify_data_change_decision(item_id: int, *, organization_id: int | None = None) -> bool:
+    """Решение по исправлению данных (BL-67): сообщение без персональных данных; повтор не шлёт второе."""
+    from . import data_changes
+    from .models import DataChangeRequest
+
+    organization = organization_by_id(organization_id)
+    with organization_context(organization):
+        claimed = DataChangeRequest.objects.filter(
+            pk=item_id,
+            notified_at__isnull=True,
+            status__in=[DataChangeRequest.Status.ACCEPTED, DataChangeRequest.Status.REJECTED],
+        ).update(notified_at=timezone.now())
+        if not claimed:
+            return False
+        item = DataChangeRequest.objects.select_related("submitted_by").get(pk=item_id)
+        user = item.submitted_by
+        if not data_changes.notifications_enabled() or user is None or not user.tg_id:
+            return False
+        try:
+            async_to_sync(Bot(token=settings.BOT_TOKEN).send_message)(
+                chat_id=user.tg_id, text=data_changes.decision_text(item)
+            )
+        except TelegramError as exc:
+            delivery_stats.record("cabinet_decisions", ok=False)
+            logger.warning("cabinet: уведомление об изменении данных не отправлено item=%s: %s", item_id, exc)
+            return False
+        delivery_stats.record("cabinet_decisions", ok=True)
+        return True

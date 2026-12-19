@@ -34,6 +34,8 @@ export type Transfer = Schemas["Transfer"];
 export type ExportCompetition = Schemas["ExportCompetition"];
 export type Review = Schemas["Review"];
 export type ReviewPending = Schemas["ReviewPending"];
+export type DataChanges = Schemas["DataChanges"];
+export type DataChangeItem = Schemas["DataChangeItem"];
 export type Access = Schemas["Access"];
 export type AccessFamily = Schemas["AccessFamily"];
 export type Invitation = Schemas["Invitation"];
@@ -233,6 +235,18 @@ export class ManageApi {
 
   reviewAccept(id: number, data: { doc_type: string; valid_until?: string | null }) {
     return this.request<{ detail: string }>("POST", `/review/${id}/accept/`, data);
+  }
+
+  dataChanges() {
+    return this.request<DataChanges>("GET", "/changes/");
+  }
+
+  acceptChange(id: number) {
+    return this.request<{ detail: string }>("POST", `/changes/${id}/accept/`, {});
+  }
+
+  rejectChange(id: number, reason: string) {
+    return this.request<{ detail: string }>("POST", `/changes/${id}/reject/`, { reason });
   }
 
   reviewReject(id: number, reason: string) {

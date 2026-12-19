@@ -19,7 +19,10 @@ SETTINGS = {
         "Чужой спортсмен — 404. Ответы не кэшируются (no-store)."
     ),
     "PREPROCESSING_HOOKS": ["cabinet.schema.only_cabinet_api"],
-    "ENUM_NAME_OVERRIDES": {"DocumentChipStatusEnum": "cabinet.serializers.DOC_STATUSES"},
+    "ENUM_NAME_OVERRIDES": {
+        "DocumentChipStatusEnum": "cabinet.serializers.DOC_STATUSES",
+        "SubmissionStatusEnum": "cabinet.serializers.SUBMISSION_STATUSES",
+    },
 }
 
 

@@ -175,6 +175,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/me/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Исправление ФИО (своих или ребёнка) и даты рождения ребёнка — на проверку менеджеру */
+        post: operations["cabinet_propose_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cabinet/v1/me/contacts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Телефон и e-mail — меняются сразу (журнал карточек детей) */
+        patch: operations["cabinet_my_contacts"];
+        trace?: never;
+    };
+    "/api/cabinet/v1/me/data/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Мои данные
+         * @description «Мои данные» (BL-67): свои ФИО и контакты, ФИО и даты рождения детей, свои предложения.
+         */
+        get: operations["cabinet_my_data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cabinet/v1/session/": {
         parameters: {
             query?: never;
@@ -281,6 +335,14 @@ export interface components {
          * @enum {string}
          */
         AttendanceEnum: "unknown" | "confirmed" | "declined" | "pending";
+        ChildData: {
+            athlete_id: number;
+            surname: string;
+            name: string;
+            middlename: string;
+            /** @description ГГГГ-ММ-ДД или пусто */
+            date_of_birth: string;
+        };
         Consent: {
             version: string;
             /** Format: date-time */
@@ -307,6 +369,32 @@ export interface components {
             body: string;
             policy_url: string;
             sha256: string;
+        };
+        DataChange: {
+            id: number;
+            /** @description null — сведения о самом представителе */
+            athlete_id: number | null;
+            changes: components["schemas"]["DataChangeField"][];
+            comment: string;
+            status: components["schemas"]["SubmissionStatusEnum"];
+            reject_reason: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DataChangeField: {
+            field: string;
+            label: string;
+            old: string;
+            new: string;
+        };
+        DataChangeRequestRequest: {
+            /** @description Пусто — о себе */
+            athlete_id?: number | null;
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            date_of_birth?: string;
+            comment?: string;
         };
         DocumentCard: {
             type: string;
@@ -376,9 +464,26 @@ export interface components {
             /** @description Текст для экрана согласия (К7) */
             consent_text: components["schemas"]["ConsentText"] | null;
         };
+        MyData: {
+            self: components["schemas"]["SelfData"];
+            children: components["schemas"]["ChildData"][];
+            /** @description Свои предложения, последние 20 */
+            requests: components["schemas"]["DataChange"][];
+        };
+        PatchedContactsRequestRequest: {
+            phone?: string;
+            email?: string;
+        };
         Profile: {
             name: string;
             surname: string;
+            phone: string;
+            email: string;
+        };
+        SelfData: {
+            surname: string;
+            name: string;
+            middlename: string;
             phone: string;
             email: string;
         };
@@ -993,6 +1098,154 @@ export interface operations {
             };
             /** @description Нет сессии или она истекла: войти заново по initData */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_propose_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DataChangeRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DataChangeRequestRequest"];
+                "multipart/form-data": components["schemas"]["DataChangeRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_my_contacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedContactsRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedContactsRequestRequest"];
+                "multipart/form-data": components["schemas"]["PatchedContactsRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_my_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
