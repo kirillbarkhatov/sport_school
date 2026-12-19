@@ -68,7 +68,10 @@ EXPECTED = {
     "GET school:index": (302, 302, 200, 200, 200, 200, 200),
     "GET school:user_main_info": (302, 302, 302, 302, 302, 302, 302),
     "GET users:awaiting_approval": (302, 200, 302, 302, 302, 302, 302),
-    "GET users:login_page": (200, 200, 200, 200, 200, 200, 200),
+    "GET users:login_page": (302, 302, 302, 302, 302, 302, 302),  # BL-59: переехала на /login/
+    "GET users:site_login": (200, 200, 200, 200, 302, 302, 302),  # BL-59: сотрудник уже вошёл — переход дальше
+    "GET users:site_profile": (302, 200, 200, 200, 200, 200, 200),
+    "GET users:staff_only": (403, 403, 403, 403, 403, 403, 403),
     "POST classes:class_create": (302, 302, 403, 200, 200, 200, 200),
     "POST groups:group_create": (302, 302, 403, 200, 200, 200, 200),
     "POST members:members_create": (302, 403, 403, 403, 403, 403, 200),

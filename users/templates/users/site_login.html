@@ -1,0 +1,55 @@
+{% extends "users/site_auth_base.html" %}
+{% block title %}Вход — {{ organization_name }}{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="lart">
+    <div class="brand"><span class="logo"><svg class="i"><use href="#i-ski"/></svg></span>{{ organization_name }}</div>
+    <h1>Кабинет менеджера клуба</h1>
+    <svg class="m" viewBox="0 0 800 300" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 210 L160 90 L260 170 L390 40 L520 180 L640 100 L800 190 L800 300 L0 300Z" fill="rgba(255,255,255,.10)"/>
+      <path d="M0 250 L120 170 L250 240 L420 130 L560 230 L700 160 L800 220 L800 300 L0 300Z" fill="rgba(255,255,255,.18)"/>
+      <path d="M0 300 C200 250 420 300 800 240 L800 300Z" fill="var(--bg)"/>
+    </svg>
+    <p>Родители и спортсмены пользуются Кабинетом в Telegram — бот клуба, кнопка «Кабинет».</p>
+  </div>
+  <div class="lform">
+    <form class="lbox" method="post" action="{% url 'users:site_login' %}" novalidate>
+      {% csrf_token %}
+      <h2>Вход</h2>
+      {% if error %}<div class="note bad" role="alert">{{ error }}</div>{% endif %}
+      {% if info %}<div class="note ok" role="status">{{ info }}</div>{% endif %}
+      {% if telegram_link %}
+        <a class="btn tg" href="{{ telegram_link }}" target="_blank" rel="noopener" id="tgLogin" data-status-url="{% url 'users:site_login_status' %}">
+          <svg class="i"><use href="#i-tg"/></svg>Войти через Telegram
+        </a>
+        <p class="muted" id="tgHint" style="font-size:13px;margin:0" hidden>Подтвердите вход в боте — страница откроется сама.</p>
+      {% endif %}
+      <div class="or">или</div>
+      <label class="field">Логин или e-mail<input class="inp" name="login" autocomplete="username" value="{{ login_value }}" required></label>
+      <label class="field">Пароль<input class="inp" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="chk"><input type="checkbox" name="remember" value="1" checked>Запомнить на этом устройстве</label>
+      <button class="btn pri" type="submit" name="action" value="password">Войти</button>
+      <button class="btn" type="submit" name="action" value="forgot" formnovalidate>Забыли пароль? Ссылка придёт в Telegram</button>
+      <p class="muted" style="font-size:13px;margin:0">Вход — для администраторов и менеджеров клуба.</p>
+    </form>
+  </div>
+</div>
+{% if telegram_link %}
+<script>
+(function () {
+  var link = document.getElementById("tgLogin");
+  var hint = document.getElementById("tgHint");
+  var timer = null, tries = 0;
+  function poll() {
+    tries += 1;
+    if (tries > 300) { clearInterval(timer); return; }  // ~10 минут
+    fetch(link.dataset.statusUrl, {credentials: "same-origin", headers: {"Accept": "application/json"}})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) { if (data && data.redirect) { clearInterval(timer); location.href = data.redirect; } })
+      .catch(function () {});
+  }
+  link.addEventListener("click", function () { hint.hidden = false; if (!timer) timer = setInterval(poll, 2000); });
+})();
+</script>
+{% endif %}
+{% endblock %}

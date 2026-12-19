@@ -1,0 +1,13 @@
+{% extends "users/site_auth_base.html" %}
+{% block title %}Сайт для сотрудников клуба{% endblock %}
+{% block body %}
+<main class="page">
+  <div class="card">
+    <h2>Сайт — для сотрудников клуба</h2>
+    <p>Родители и спортсмены пользуются Кабинетом в Telegram: документы, тренировки, профиль.</p>
+    {% if cabinet_link %}<a class="btn tg" href="{{ cabinet_link }}"><svg class="i"><use href="#i-tg"/></svg>Открыть Кабинет в Telegram</a>{% endif %}
+    <p class="muted" style="font-size:13px;margin:0">Если вы сотрудник клуба и видите эту страницу — напишите администратору.</p>
+    <a href="{% url 'users:site_login' %}">Войти другим пользователем</a>
+  </div>
+</main>
+{% endblock %}

@@ -233,3 +233,30 @@ def schedule_pending_user_notifications(user_id: int, baseline: float | None = N
         kwargs={"reason": "через 1 час после /start", "baseline": baseline},
         countdown=3600,
     )
+
+
+@shared_task(acks_late=False)
+def send_password_link(user_id: int, url: str) -> bool:
+    """BL-59: одноразовая ссылка на новый пароль — в Telegram пользователю. В STAGING_MODE не отправляется."""
+    import logging
+
+    from asgiref.sync import async_to_sync
+    from django.conf import settings
+    from telegram import Bot
+    from telegram.error import TelegramError
+
+    from users.models import User
+
+    user = User.objects.filter(pk=user_id, is_active=True, tg_id__isnull=False).first()
+    if user is None or not settings.BOT_TOKEN or getattr(settings, "STAGING_MODE", False):
+        return False
+    text = (
+        "Ссылка для нового пароля на сайте клуба (одноразовая, действует ограниченное время):\n"
+        f"{url}\n\nЕсли вы не запрашивали пароль — просто проигнорируйте это сообщение."
+    )
+    try:
+        async_to_sync(Bot(token=settings.BOT_TOKEN).send_message)(chat_id=user.tg_id, text=text)
+    except TelegramError as exc:
+        logging.getLogger(__name__).warning("users: ссылка на пароль не отправлена user=%s: %s", user_id, exc)
+        return False
+    return True

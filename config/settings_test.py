@@ -12,6 +12,9 @@ _FORCED = {
     "DOCS_SYNC_ON_STARTUP": "False",
     "DOCS_AI_ORCHESTRATOR_ENABLED": "False",
     "TELEGRAM_DOC_IMPORT_ENABLED": "False",
+    # BL-59: политика «сайт только для сотрудников» проверяется своими тестами (users/tests/test_site_access.py);
+    # прежние тесты прав страниц проверяют слой прав во вьюхах — вторую линию защиты
+    "SITE_STAFF_ONLY": "False",
 }
 os.environ.update(_FORCED)
 _DEFAULTS = {

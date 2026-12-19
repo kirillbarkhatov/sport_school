@@ -1,0 +1,33 @@
+{% extends "users/site_auth_base.html" %}
+{% block title %}Профиль{% endblock %}
+{% block body %}
+<main class="page">
+  <div class="row"><a href="{{ back_url }}">← Назад</a></div>
+  {% if info %}<div class="note ok" role="status">{{ info }}</div>{% endif %}
+  <form class="card" method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="password">
+    <h2>Пароль для входа</h2>
+    <p class="muted" style="margin:0">Логин: <b>{{ login_name }}</b>{% if request.user.email %} или e-mail{% endif %}</p>
+    {% for error in password_form.non_field_errors %}<div class="note bad">{{ error }}</div>{% endfor %}
+    {% for field in password_form %}
+      <label class="field">{{ field.label }}<input class="inp" type="password" name="{{ field.html_name }}" autocomplete="{% if 'old' in field.html_name %}current-password{% else %}new-password{% endif %}"></label>
+      {% for error in field.errors %}<div class="note bad">{{ error }}</div>{% endfor %}
+    {% endfor %}
+    <button class="btn pri" type="submit">Сохранить пароль</button>
+  </form>
+  <div class="card">
+    <h2>Telegram</h2>
+    {% if request.user.tg_id %}
+      <p style="margin:0">Telegram привязан — можно входить через бота и восстанавливать пароль.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="unlink_telegram">
+        <button class="btn dang" type="submit" {% if not request.user.has_usable_password %}disabled title="Сначала задайте пароль"{% endif %}>Отвязать Telegram</button>
+      </form>
+    {% else %}
+      <p style="margin:0">Telegram не привязан.</p>
+      {% if telegram_link %}<a class="btn tg" href="{{ telegram_link }}" target="_blank" rel="noopener"><svg class="i"><use href="#i-tg"/></svg>Привязать Telegram</a>{% endif %}
+    {% endif %}
+  </div>
+  <form method="post" action="{% url 'users:logout' %}">{% csrf_token %}<button class="btn" type="submit"><svg class="i"><use href="#i-out"/></svg>Выйти</button></form>
+</main>
+{% endblock %}
