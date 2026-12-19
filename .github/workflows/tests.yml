@@ -1,0 +1,49 @@
+# Тесты Django на PostgreSQL 18. targets пусто — весь pytest; иначе — только перечисленные пути (режим fix).
+name: Django tests
+
+on:
+  workflow_call:
+    inputs:
+      targets:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Django test image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          tags: sport_school:test
+          load: true
+          cache-from: type=gha,scope=test-image
+          cache-to: type=gha,scope=test-image,mode=max
+      - name: Lint (ruff)
+        if: inputs.targets != ''
+        run: docker run --rm sport_school:test ruff check .
+      - name: Run Django tests with PostgreSQL 18
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          docker network create ss_test
+          docker run -d --name ss_test_pg --network ss_test \
+            -e POSTGRES_DB=sport_school -e POSTGRES_USER=sport_school -e POSTGRES_PASSWORD=sport_school \
+            postgres:18
+          for _ in {1..30}; do
+            if docker exec ss_test_pg pg_isready -h 127.0.0.1 -U sport_school -d sport_school; then
+              break
+            fi
+            sleep 1
+          done
+          # TARGETS — пути через пробел из scripts/ci_plan.py, разбиваются намеренно
+          # shellcheck disable=SC2086
+          docker run --rm --network ss_test -e POSTGRES_HOST=ss_test_pg sport_school:test pytest -q $TARGETS

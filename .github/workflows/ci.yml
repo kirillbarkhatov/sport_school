@@ -1,89 +1,85 @@
-name: Django CI
+# Выкат в dev. Запускается только на push в dev (слияние PR), на PR не запускается: тесты перед PR — локально в Docker.
+#
+# Три режима, выбираются меткой в теме merge-коммита (gh pr merge N --merge --subject "[fix] Merge PR #N: …"):
+#   full  (без метки) — пакетный выкат: весь pytest, фронтенд, деплой с миграциями. Для пачки задач бэклога и
+#                       любых миграций.
+#   quick ([quick])   — быстрый выкат: весь pytest, фронтенд — если менялся, деплой без миграций.
+#   fix   ([fix])     — исправление: ruff и pytest по затронутым приложениям + проверки доступа, деплой без миграций.
+# Миграции, зависимости, Dockerfile, compose, скрипт деплоя или этот каталог в диффе — всегда full, что бы ни стояло
+# в метке. Деплой без миграций на сервере ещё раз проверяет `migrate --check` и падает, если миграции не применены.
+name: Django CI/CD
+run-name: ${{ github.event.head_commit.message }}
 
 on:
   push:
-    branches: [dev]
-  pull_request:
     branches: [dev]
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      targets: ${{ steps.plan.outputs.targets }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build Django test image
-        run: docker build --target test -t sport_school:test .
-      - name: Run Django tests with PostgreSQL 18
-        run: |
-          docker network create ss_test
-          docker run -d --name ss_test_pg --network ss_test \
-            -e POSTGRES_DB=sport_school -e POSTGRES_USER=sport_school -e POSTGRES_PASSWORD=sport_school \
-            postgres:18
-          for i in {1..30}; do
-            if docker exec ss_test_pg pg_isready -h 127.0.0.1 -U sport_school -d sport_school; then
-              break
-            fi
-            sleep 1
-          done
-          docker run --rm --network ss_test -e POSTGRES_HOST=ss_test_pg sport_school:test pytest
+        with:
+          fetch-depth: 2
+      - id: plan
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: python3 scripts/ci_plan.py >> "$GITHUB_OUTPUT"
+
+  # --- full: пакетный выкат -------------------------------------------------------------------------------------
+  test:
+    needs: plan
+    if: needs.plan.outputs.mode != 'fix'
+    uses: ./.github/workflows/tests.yml
+    with:
+      targets: ""
 
   frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          # Node 26 — Active LTS (ADR-0001); та же версия в Dockerfile (NODE_VERSION)
-          node-version: 26
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend.yml
 
-  deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-    needs: [test, frontend]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: dev
-    concurrency:
-      group: sport-school-production
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Deploy tested commit over SSH
-        env:
-          SSH_HOST: ${{ vars.SSH_HOST }}
-          SSH_PORT: ${{ vars.SSH_PORT }}
-          SSH_USER: ${{ vars.SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          : "${SSH_HOST:?Missing SSH_HOST}" "${SSH_PORT:?Missing SSH_PORT}" "${SSH_USER:?Missing SSH_USER}"
-          : "${SSH_PRIVATE_KEY:?Missing SSH_PRIVATE_KEY}" "${SSH_KNOWN_HOSTS:?Missing SSH_KNOWN_HOSTS}"
-          [[ "$SSH_PORT" =~ ^[1-9][0-9]{0,4}$ ]]
-          (( SSH_PORT <= 65535 ))
-          umask 077
-          ssh_dir="$(mktemp -d)"
-          trap 'rm -rf "$ssh_dir"' EXIT
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
-          ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
-            -o UserKnownHostsFile="$ssh_dir/known_hosts" -i "$ssh_dir/key" \
-            -p "$SSH_PORT" -l "$SSH_USER" -- "$SSH_HOST" \
-            "bash -s -- $GITHUB_SHA" < scripts/deploy_dev.sh
+  deploy-full:
+    needs: [plan, test, frontend]
+    if: needs.plan.outputs.mode == 'full'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      migrations: true
+    secrets: inherit
+
+  # --- quick: весь pytest, без миграций -------------------------------------------------------------------------
+  deploy-quick:
+    needs: [plan, test, frontend]
+    if: >-
+      always() && needs.plan.outputs.mode == 'quick' && needs.test.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.frontend.result)
+    uses: ./.github/workflows/deploy.yml
+    with:
+      migrations: false
+    secrets: inherit
+
+  # --- fix: тесты затронутого, без миграций ---------------------------------------------------------------------
+  test-fix:
+    needs: plan
+    if: needs.plan.outputs.mode == 'fix'
+    uses: ./.github/workflows/tests.yml
+    with:
+      targets: ${{ needs.plan.outputs.targets }}
+
+  deploy-fix:
+    needs: [plan, test-fix, frontend]
+    if: >-
+      always() && needs.plan.outputs.mode == 'fix' && needs.test-fix.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.frontend.result)
+    uses: ./.github/workflows/deploy.yml
+    with:
+      migrations: false
+    secrets: inherit
