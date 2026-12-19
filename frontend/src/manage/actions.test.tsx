@@ -224,6 +224,72 @@ describe("кабинет менеджера: действия", () => {
     expect(await screen.findByDisplayValue("https://t.me/bot?start=inv_x")).toBeInTheDocument();
   });
 
+  it("перетаскивание файла на строку документа — загрузка этим типом (BL-65)", async () => {
+    const calls = setup({ "POST /athletes/1/documents/": () => card });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const row = (await drawer()).querySelector('[data-doc-type="oms"]')!;
+    const file = new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" });
+    fireEvent.dragOver(row, { dataTransfer: { types: ["Files"], files: [file] } });
+    fireEvent.drop(row, { dataTransfer: { types: ["Files"], files: [file] } });
+    expect(await screen.findByText("Загружено: scan.pdf")).toBeInTheDocument();
+    const form = calls.find((c) => c.url.endsWith("/documents/"))!.body as FormData;
+    expect(form.get("doc_type")).toBe("oms");
+  });
+
+  it("несколько файлов кнопкой — очередь с типом по имени и результатом по каждому (BL-65)", async () => {
+    let n = 0;
+    const calls = setup({
+      "POST /athletes/1/documents/": () => (++n === 2 ? { status: 400, detail: "Файл слишком большой" } : card),
+    });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const files = [
+      new File(["%PDF-1.4"], "Справка 2026.pdf", { type: "application/pdf" }),
+      new File(["jpg"], "scan.jpg", { type: "image/jpeg" }),
+    ];
+    fireEvent.change(within(await drawer()).getByLabelText("Файлы для загрузки"), { target: { files } });
+    const queue = await screen.findByRole("region", { name: "Очередь загрузки" });
+    const run = within(queue).getByRole("button", { name: "Загрузить (2)" });
+    expect(run).toBeDisabled(); // у второго файла тип не угадан
+    fireEvent.click(within(queue).getByRole("combobox", { name: "Тип документа: scan.jpg" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Тип документа: scan.jpg" })).getByText("Страховка"));
+    fireEvent.click(within(queue).getByRole("button", { name: "Загрузить (2)" }));
+    await waitFor(() => expect(within(queue).getByText("Файл слишком большой")).toBeInTheDocument());
+    expect(within(queue).getByText("загружен")).toBeInTheDocument();
+    const types = calls.filter((c) => c.url.endsWith("/documents/")).map((c) => (c.body as FormData).get("doc_type"));
+    expect(types).toEqual(["medical_certificate", "insurance"]);
+  });
+
+  it("«Файлы без спортсмена» в карточке: подсказка сверху, привязка кнопкой и перетаскиванием (BL-65)", async () => {
+    const files = {
+      total: 2,
+      items: [
+        { id: 4, name: "other.pdf", size: 1, mime_type: "application/pdf", created_at: "2026-12-01T10:00:00Z", hint: null },
+        {
+          id: 5, name: "Альфова полис.pdf", size: 1, mime_type: "application/pdf", created_at: "2026-12-02T10:00:00Z",
+          hint: { athlete_id: 1, athlete: "Альфова Синтетик", doc_type: "oms" },
+        },
+      ],
+    };
+    const calls = setup({ "GET /files/": () => files, "POST /files/5/bind/": () => card, "POST /files/4/bind/": () => card });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const panel = await screen.findByRole("region", { name: "Файлы без спортсмена" });
+    const names = Array.from(panel.querySelectorAll(".doc .t")).map((e) => e.textContent ?? "");
+    expect(names[0]).toMatch(/^Альфова полис\.pdf/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Альфова полис.pdf: привязать" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Привязать" }));
+    expect(await screen.findByText("Файл привязан")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/files/5/bind/"))!.body).toEqual({ athlete_id: 1, doc_type: "oms" });
+    await waitFor(() => expect(within(panel).queryByText("Альфова полис.pdf")).toBeNull());
+
+    const row = (await drawer()).querySelector('[data-doc-type="insurance"]')!;
+    const dataTransfer = { types: ["application/x-manage-unbound"], getData: () => "4", files: [] };
+    fireEvent.dragOver(row, { dataTransfer });
+    fireEvent.drop(row, { dataTransfer });
+    await waitFor(() =>
+      expect(calls.find((c) => c.url.endsWith("/files/4/bind/"))?.body).toEqual({ athlete_id: 1, doc_type: "insurance" }),
+    );
+  });
+
   it("ошибка сервера показывается в окне", async () => {
     setup({ "POST /athletes/1/periods/": () => ({ status: 400, detail: "У спортсмена может быть только один открытый период." }) });
     fireEvent.click(await within(await drawer()).findByRole("tab", { name: "История клубов" }));
