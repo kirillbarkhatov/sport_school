@@ -73,6 +73,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cabinet/v1/athletes/{athlete_id}/starts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Спортсмен: старты — заявки, документы соревнований, результаты трансляций (BL-39, BL-44) */
+        get: operations["cabinet_athlete_starts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cabinet/v1/athletes/{athlete_id}/starts/documents/{doc_id}/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ссылка на документ соревнования, в которое заявлен спортсмен (5 минут) */
+        post: operations["cabinet_start_document_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cabinet/v1/athletes/{athlete_id}/trainings/": {
         parameters: {
             query?: never;
@@ -347,6 +381,45 @@ export interface components {
             /** @description Секунд до конца сессии без активности */
             expires_in: number;
             state: components["schemas"]["StateEnum"];
+        };
+        Start: {
+            competition_id: number | null;
+            name: string;
+            /** Format: date */
+            start: string | null;
+            /** Format: date */
+            end: string | null;
+            location: string;
+            upcoming: boolean;
+            /** @description Есть заявка от клуба */
+            entered: boolean;
+            /** @description Результат участия, внесённый клубом */
+            result_note: string;
+            /** @description Регламент, расписание, стартовые листы, протоколы */
+            documents: components["schemas"]["StartDocument"][];
+            /** @description Результаты трансляций школы */
+            results: components["schemas"]["StartResult"][];
+        };
+        StartDocument: {
+            id: number;
+            label: string;
+            type: string;
+        };
+        StartResult: {
+            event_id: number;
+            title: string;
+            /** @description running / paused / finished */
+            status: string;
+            group: string;
+            /** @description Место в группе; пусто — ещё не определено */
+            place: number | null;
+            /** @description Участников в группе */
+            of: number | null;
+            run1: string;
+            run2: string;
+            total: string;
+            /** @description Страница трансляции */
+            live_url: string;
         };
         /**
          * @description * `no_account` - Нет учётной записи с этим Telegram
@@ -626,6 +699,103 @@ export interface operations {
             path: {
                 athlete_id: number;
                 link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLink"];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_athlete_starts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Start"][];
+                };
+            };
+            /** @description Нет сессии или она истекла: войти заново по initData */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет доступа к данным (state ≠ ready) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Нет такого спортсмена среди ваших */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cabinet_start_document_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+                doc_id: number;
             };
             cookie?: never;
         };

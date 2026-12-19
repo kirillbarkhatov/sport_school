@@ -299,3 +299,43 @@ describe("Кабинет: документы (BL-38)", () => {
     expect(form.get("valid_until")).toBeNull();
   });
 });
+
+describe("Кабинет: старты (BL-39, BL-44)", () => {
+  it("заявки, документы соревнования и результат трансляции", async () => {
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [], photo_url: "" };
+    const { impl } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /athletes/7/": () => ({ status: 200, body: detail }),
+      "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
+      "GET /athletes/7/starts/": () => ({
+        status: 200,
+        body: [
+          {
+            competition_id: 3, name: "Первенство Синтетик", start: "2026-12-29", end: "2026-12-29", location: "Гора",
+            upcoming: true, entered: true, result_note: "", documents: [{ id: 11, label: "Положение", type: "regulation" }], results: [],
+          },
+          {
+            competition_id: 2, name: "Кубок Синтетик", start: "2026-11-20", end: "2026-11-21", location: "", upcoming: false,
+            entered: true, result_note: "", documents: [],
+            results: [{ event_id: 5, title: "Кубок", status: "finished", group: "Мальчики 10", place: 2, of: 14, run1: "31.20", run2: "30.90", total: "1:02.10", live_url: "/live/abc" }],
+          },
+        ],
+      }),
+      "POST /athletes/7/starts/documents/11/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/start/x/", expires_in: 300 } }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Старты" }));
+    const upcoming = await screen.findByTestId("start-3");
+    expect(upcoming).toHaveTextContent("заявлен");
+    expect(upcoming).toHaveTextContent("29.12.2026 · Гора");
+    const past = screen.getByTestId("start-2");
+    expect(past).toHaveTextContent("20.11.2026 – 21.11.2026");
+    expect(past).toHaveTextContent("Мальчики 10 · 2 место из 14 · 1:02.10");
+    expect(within(past).getByRole("link", { name: "Протокол" })).toHaveAttribute("href", "/live/abc");
+    await userEvent.click(within(upcoming).getByRole("button", { name: "Положение" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/files\/start\/x\/$/), "_blank", "noopener,noreferrer"));
+    opened.mockRestore();
+  });
+});

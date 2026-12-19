@@ -31,7 +31,7 @@ from results.live_api.telegram_auth import InitDataError, verify_init_data
 from school import document_status as ds
 from school.models import Athlete, AthleteDocument, DocumentType
 
-from . import access, builders, session, submissions
+from . import access, builders, session, starts, submissions
 from .models import PHOTO, DocumentSubmission, submission_label
 from .serializers import (
     AthleteCardSerializer,
@@ -42,6 +42,7 @@ from .serializers import (
     FileLinkSerializer,
     MeSerializer,
     SessionSerializer,
+    StartSerializer,
     SubmissionSerializer,
     SubmissionUploadSerializer,
     TrainingSerializer,
@@ -310,6 +311,34 @@ class AthleteTrainingsView(AthleteMixin, CabinetView):
         return Response(TrainingSerializer(builders.trainings(athlete), many=True).data)
 
 
+class AthleteStartsView(AthleteMixin, CabinetView):
+    @extend_schema(
+        operation_id="cabinet_athlete_starts",
+        summary="Спортсмен: старты — заявки, документы соревнований, результаты трансляций (BL-39, BL-44)",
+        responses={200: StartSerializer(many=True), 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def get(self, request, athlete_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        return Response(StartSerializer(starts.starts(athlete, today=timezone.localdate()), many=True).data)
+
+
+class StartDocumentLinkView(AthleteMixin, CabinetView):
+    @extend_schema(
+        operation_id="cabinet_start_document_link",
+        summary="Ссылка на документ соревнования, в которое заявлен спортсмен (5 минут)",
+        request=None,
+        responses={200: FileLinkSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def post(self, request, athlete_id: int, doc_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        if not starts.visible_documents(athlete).filter(pk=doc_id).exists():
+            raise Http404
+        token = starts.link_token(doc_id, athlete.pk, result.user)
+        return Response({"url": reverse("cabinet_api:start-file", args=[token]), "expires_in": starts.LINK_SECONDS})
+
+
 # --- Документы (BL-38) ---------------------------------------------------------------------------------------
 
 
@@ -538,6 +567,32 @@ class AthleteDocumentFileView(_TokenFileView):
             if link.doc_type in submissions.HEALTH_TYPES and not (result.scope and result.scope.health_files):
                 raise Http404
             document = link.document
+            return _private_file(document.file, document.original_name or "document", document.mime_type or "")
+
+
+@extend_schema(exclude=True)
+class StartDocumentFileView(_TokenFileView):
+    """Документ соревнования по ссылке на 5 минут: доступ и участие проверяются заново."""
+
+    def get(self, request, token: str):
+        try:
+            doc_id, athlete_id, user_id = starts.read_link_token(token)
+        except PermissionError as exc:
+            raise Http404 from exc
+        organization = _request_org(request)
+        if organization is None:
+            raise Http404
+        with organization_context(organization):
+            self._access(request, user_id, athlete_id)
+            athlete = Athlete.objects.filter(pk=athlete_id).first()
+            item = (
+                starts.visible_documents(athlete).select_related("document").filter(pk=doc_id).first()
+                if athlete
+                else None
+            )
+            if item is None:
+                raise Http404
+            document = item.document
             return _private_file(document.file, document.original_name or "document", document.mime_type or "")
 
 

@@ -83,6 +83,38 @@ class TrainingSerializer(serializers.Serializer):
     attendance = serializers.ChoiceField(choices=ATTENDANCE)
 
 
+class StartDocumentSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+    type = serializers.CharField()
+
+
+class StartResultSerializer(serializers.Serializer):
+    event_id = serializers.IntegerField()
+    title = serializers.CharField()
+    status = serializers.CharField(help_text="running / paused / finished")
+    group = serializers.CharField()
+    place = serializers.IntegerField(allow_null=True, help_text="Место в группе; пусто — ещё не определено")
+    of = serializers.IntegerField(allow_null=True, help_text="Участников в группе")
+    run1 = serializers.CharField()
+    run2 = serializers.CharField()
+    total = serializers.CharField()
+    live_url = serializers.CharField(help_text="Страница трансляции")
+
+
+class StartSerializer(serializers.Serializer):
+    competition_id = serializers.IntegerField(allow_null=True)
+    name = serializers.CharField()
+    start = serializers.DateField(allow_null=True)
+    end = serializers.DateField(allow_null=True)
+    location = serializers.CharField()
+    upcoming = serializers.BooleanField()
+    entered = serializers.BooleanField(help_text="Есть заявка от клуба")
+    result_note = serializers.CharField(help_text="Результат участия, внесённый клубом")
+    documents = StartDocumentSerializer(many=True, help_text="Регламент, расписание, стартовые листы, протоколы")
+    results = StartResultSerializer(many=True, help_text="Результаты трансляций школы")
+
+
 class AthleteCardSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()

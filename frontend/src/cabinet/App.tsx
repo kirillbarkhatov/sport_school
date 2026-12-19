@@ -14,6 +14,7 @@ import {
   type DocumentCard,
   type DocumentChip,
   type Me,
+  type Start,
   type Training,
   type UploadType,
 } from "./api";
@@ -244,7 +245,7 @@ export function AthleteScreen() {
   const { api } = useCabinet();
   const { id } = useParams();
   const athleteId = Number(id);
-  const [tab, setTab] = useState<"profile" | "documents" | "trainings">("profile");
+  const [tab, setTab] = useState<"profile" | "documents" | "trainings" | "starts">("profile");
   useBackButton("/");
   const detail = useLoad<AthleteDetail>(() => api.athlete(athleteId), `athlete:${athleteId}`);
   const trainings = useLoad<Training[]>(() => api.trainings(athleteId), `trainings:${athleteId}`);
@@ -262,6 +263,7 @@ export function AthleteScreen() {
             ["profile", "Профиль"],
             ["documents", "Документы"],
             ["trainings", "Тренировки"],
+            ["starts", "Старты"],
           ] as const
         ).map(([key, label]) => (
           <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
@@ -284,6 +286,7 @@ export function AthleteScreen() {
         </section>
       )}
       {tab === "documents" && <DocumentsTab athleteId={athleteId} />}
+      {tab === "starts" && <StartsTab athleteId={athleteId} />}
       {tab === "trainings" && (
         <section>
           {!trainings.data && <p className="muted">Загружаем…</p>}
@@ -560,6 +563,65 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
             </button>
           )}
         </div>
+      ))}
+    </section>
+  );
+}
+
+function period(s: Start): string {
+  if (!s.start) return "";
+  if (!s.end || s.end === s.start) return formatDate(s.start);
+  return `${formatDate(s.start)} – ${formatDate(s.end)}`;
+}
+
+/** «Старты» (BL-39, BL-44): заявки, документы соревнований, результаты трансляций школы. */
+export function StartsTab({ athleteId }: { athleteId: number }) {
+  const { api } = useCabinet();
+  const data = useLoad<Start[]>(() => api.starts(athleteId), `starts:${athleteId}`);
+  const [message, setMessage] = useState<string | null>(null);
+  if (data.error) return <p className="cab-warn">{data.error.message}</p>;
+  if (!data.data) return <p className="muted">Загружаем…</p>;
+  if (data.data.length === 0) return <p className="muted">Заявок на старты пока нет.</p>;
+  const open = (docId: number) =>
+    api
+      .startDocumentLink(athleteId, docId)
+      .then((link) => openUrl(link.url))
+      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
+  return (
+    <section data-testid="starts">
+      {message && <p className="cab-note" role="status">{message}</p>}
+      {data.data.map((s, i) => (
+        <article key={s.competition_id ?? `r${i}`} className="cab-card" data-testid={`start-${s.competition_id ?? i}`}>
+          <div className="cab-doc-head">
+            <span className="cab-card-title">{s.name}</span>
+            {s.upcoming && s.entered && <span className="cab-badge">заявлен</span>}
+          </div>
+          <div className="muted">
+            <Icon name="cal" /> {[period(s), s.location].filter(Boolean).join(" · ")}
+          </div>
+          {s.result_note && <p className="cab-note">Результат: {s.result_note}</p>}
+          {s.documents.length > 0 && (
+            <div className="cab-actions">
+              {s.documents.map((d) => (
+                <button key={d.id} className="cab-small" onClick={() => open(d.id)}>
+                  <Icon name="file" /> {d.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {s.results.map((r) => (
+            <div key={`${r.event_id}-${r.group}`} className="cab-row">
+              <span>
+                {r.group}
+                {r.place ? ` · ${r.place} место из ${r.of}` : ""}
+                {r.total ? ` · ${r.total}` : ""}
+              </span>
+              <a className="cab-link" href={r.live_url}>
+                Протокол
+              </a>
+            </div>
+          ))}
+        </article>
       ))}
     </section>
   );

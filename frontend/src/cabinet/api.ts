@@ -17,6 +17,7 @@ export type Training = components["schemas"]["Training"];
 export type DocumentChip = components["schemas"]["DocumentChip"];
 export type DocumentCard = components["schemas"]["DocumentCard"];
 export type UploadType = components["schemas"]["UploadType"];
+export type Start = components["schemas"]["Start"];
 export type AthleteDocuments = components["schemas"]["AthleteDocuments"];
 export type Submission = components["schemas"]["Submission"];
 export type FileLink = components["schemas"]["FileLink"];
@@ -79,6 +80,9 @@ export class CabinetApi {
     return this.request<Submission>("POST", `/athletes/${id}/documents/`, { form });
   };
   fileLink = (submissionId: number) => this.request<FileLink>("POST", `/submissions/${submissionId}/link/`);
+  starts = (id: number) => this.request<Start[]>("GET", `/athletes/${id}/starts/`);
+  startDocumentLink = (athleteId: number, docId: number) =>
+    this.request<FileLink>("POST", `/athletes/${athleteId}/starts/documents/${docId}/link/`);
   /** Действующий документ или прежняя версия из карточки (BL-44). */
   documentLink = (athleteId: number, linkId: number) =>
     this.request<FileLink>("POST", `/athletes/${athleteId}/documents/${linkId}/link/`);
