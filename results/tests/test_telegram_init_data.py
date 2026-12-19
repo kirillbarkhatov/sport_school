@@ -32,8 +32,17 @@ def test_valid_signature_returns_user():
 
 
 def test_signature_field_ignored_in_hmac():
+    """Старые клиенты: hash посчитан без signature."""
     data = _init_data() + "&signature=abc"
     assert verify_init_data(data, TOKEN).id == 42
+
+
+def test_signature_included_in_hmac_new_clients():
+    """Новые клиенты Telegram: signature входит в строку проверки по токену бота (документация Mini Apps)."""
+    data = _init_data(extra={"signature": "ed25519-sig"})
+    assert verify_init_data(data, TOKEN).id == 42
+    with pytest.raises(InitDataError):
+        verify_init_data(_init_data(extra={"signature": "ed25519-sig"}, tamper={"signature": "other"}), TOKEN)
 
 
 @pytest.mark.parametrize(

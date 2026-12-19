@@ -2,8 +2,9 @@
 
 Mini App получает от клиента Telegram строку `initData` (query string) с подписью бота. Сервер проверяет её
 по алгоритму Telegram: secret = HMAC-SHA256(key="WebAppData", msg=BOT_TOKEN); hash = HMAC-SHA256(secret,
-data_check_string), где data_check_string — все поля, кроме `hash` (и `signature`), отсортированные по ключу,
-в виде `key=value` через перевод строки. Устаревшие данные (auth_date старше MAX_AGE) отклоняются.
+data_check_string), где data_check_string — все поля, кроме `hash`, отсортированные по ключу, в виде `key=value`
+через перевод строки. Поле `signature` (подпись Ed25519 для проверки третьими сторонами, клиенты Telegram с 2024 г.)
+в проверку по токену бота входит; принимаем и подпись без него — так подписывают старые клиенты. Устаревшие данные (auth_date старше MAX_AGE) отклоняются.
 
 Это основа для избранного на сервере и уведомлений: подпись подтверждает, что запрос пришёл из Telegram от этого
 пользователя. Наружу и в журнал из `initData` уходит только id пользователя.
@@ -52,9 +53,13 @@ def verify_init_data(init_data: str, bot_token: str, *, now: float | None = None
     if len(fields) != len(pairs):
         raise InitDataError("повторяющиеся поля")
     received = fields.pop("hash", "")
-    fields.pop("signature", None)  # подпись Ed25519 для третьих сторон; в HMAC не входит
-    if not received or not hmac.compare_digest(sign(fields, bot_token), received):
+    candidates = [fields]
+    if "signature" in fields:
+        # по документации Telegram signature входит в строку проверки по токену бота; без него — старые клиенты
+        candidates.append({k: v for k, v in fields.items() if k != "signature"})
+    if not received or not any(hmac.compare_digest(sign(c, bot_token), received) for c in candidates):
         raise InitDataError("подпись не совпадает")
+    fields.pop("signature", None)
     try:
         auth_date = int(fields.get("auth_date", ""))
         user = json.loads(fields.get("user", ""))
