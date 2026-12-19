@@ -52,12 +52,18 @@ def init_data(tg_id: int, *, auth_date: int | None = None) -> str:
     return urlencode({**fields, "hash": sign(fields, BOT_TOKEN)})
 
 
-def _world(tag: str, tg_id: int):
+def _world(tag: str, tg_id: int, org=None):
     parent = Person.objects.create(surname=f"Родитель{tag}", name="Анна", phone="+70000000001")
     other_parent = Person.objects.create(surname=f"Родитель{tag}", name="Сергей", phone="+70000000002")
     child = Person.objects.create(surname=f"Ребёнок{tag}", name="Иван", gender="male")
-    athlete = Athlete.objects.create(person=child, level="first")
-    stranger = Athlete.objects.create(person=Person.objects.create(surname=f"Чужой{tag}", name="Пётр"), level="first")
+    athlete = Athlete.objects.create(person=child, first_season="unknown")
+    stranger = Athlete.objects.create(
+        person=Person.objects.create(surname=f"Чужой{tag}", name="Пётр"), first_season="unknown"
+    )
+    from tests.factories import make_member
+
+    make_member(athlete, org)
+    make_member(stranger, org)
     family = Family.objects.create(family_name=f"Семья{tag}", contact_person=parent)
     FamilyMember.objects.create(family=family, person=parent, relation="mother")
     FamilyMember.objects.create(family=family, person=other_parent, relation="father")
@@ -96,7 +102,7 @@ def world(settings):
     data = {}
     for org, tag, tg in ((ks, "KS", 7001), (other, "OT", 7002)):
         with organization_context(org):
-            data[tag] = _world(tag, tg)
+            data[tag] = _world(tag, tg, org)
     yield SimpleNamespace(orgs={"KS": ks, "OT": other}, data=data)
     cache.clear()
 
@@ -283,6 +289,32 @@ def test_suspended_membership_is_revoked(world):
     Membership.objects.filter(user=d.user, organization=world.orgs["KS"]).update(status=Membership.Status.SUSPENDED)
     client, response = _login(7001)
     assert response.json()["state"] == "revoked"
+
+
+def test_closed_club_period_closes_athlete_and_cabinet(world):
+    """BL-56: Кабинет — только для действующих членов клуба. Закрыли период — спортсмен 404, список пуст →
+    «Доступ закрыт»; вернули в клуб — снова виден."""
+    from school import clubs
+    from tests.factories import make_member
+
+    d = _ready(world)
+    with organization_context(world.orgs["KS"]):
+        sibling = Athlete.objects.create(person=Person.objects.create(surname="РебёнокKS", name="Ольга"))
+        FamilyAthleteProfile.objects.create(family=d.family, athlete=sibling)
+        make_member(sibling, world.orgs["KS"])
+    client, response = _login(7001)
+    token = response.json()["token"]
+    assert _api(client, token, "athlete", d.athlete.pk).status_code == 200
+    with organization_context(world.orgs["KS"]):
+        clubs.close_period(clubs.open_membership(d.athlete), season_to="2025-2026")
+    assert _api(client, token, "athlete", d.athlete.pk).status_code == 404
+    assert [a["id"] for a in _api(client, token, "athletes").json()] == [sibling.pk]
+    with organization_context(world.orgs["KS"]):
+        clubs.close_period(clubs.open_membership(sibling), season_to="2025-2026")
+    assert _api(client, token, "me").json()["state"] == "revoked"  # фронтенд: «Доступ закрыт»
+    with organization_context(world.orgs["KS"]):
+        clubs.open_period(d.athlete, clubs.organization_clubs(world.orgs["KS"])[0])
+    assert _api(client, token, "athlete", d.athlete.pk).status_code == 200
 
 
 # --- Контракт ----------------------------------------------------------------------------------------------

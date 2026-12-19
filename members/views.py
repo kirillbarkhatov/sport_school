@@ -786,7 +786,7 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
             if form.cleaned_data.get("is_athlete") and not hasattr(person, "athlete"):
                 athlete = Athlete.objects.create(
                     person=person,
-                    level=Athlete.LEVEL_CHOICES[0][0],
+                    first_season="unknown",
                 )
             elif hasattr(person, "athlete"):
                 athlete = person.athlete
@@ -1229,8 +1229,9 @@ class PersonToggleAthleteView(ApprovedUserRequiredMixin, View):
             messages.success(request, message)
             return redirect(redirect_url)
 
-        level_value = Athlete.LEVEL_CHOICES[-1][0]
-        athlete = Athlete.objects.create(person=person, level=level_value)
+        from school.seasons import current_season
+
+        athlete = Athlete.objects.create(person=person, first_season=current_season())
 
         for membership in person.familymember_set.select_related("family"):
             family = membership.family

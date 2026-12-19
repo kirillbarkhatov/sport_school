@@ -49,8 +49,8 @@ def _build_member_extra(member: FamilyMember) -> str | None:
 
     athlete = person.athlete
     parts: list[str] = []
-    if hasattr(athlete, "get_level_display"):
-        level_display = athlete.get_level_display()
+    if athlete.first_season:
+        level_display = athlete.get_first_season_display()
         if level_display:
             parts.append(f"катается с сезона {level_display}")
     if athlete.rank:

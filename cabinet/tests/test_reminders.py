@@ -89,3 +89,15 @@ def test_staging_sends_nothing(world, bot, settings):
     _set_until(world, 7)
     assert _send(world) == 0
     bot.assert_not_called()
+
+
+def test_no_reminder_for_former_club_member(world, bot):
+    """BL-56: напоминания — только по действующему составу клуба (открытый период)."""
+    from school import clubs
+
+    _ready(world)
+    _set_until(world, 7)
+    with organization_context(world.orgs["KS"]):
+        clubs.close_period(clubs.open_membership(world.data["KS"].athlete), season_to="2025-2026")
+    assert _send(world) == 0
+    bot.assert_not_called()

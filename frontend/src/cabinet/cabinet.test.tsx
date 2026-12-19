@@ -95,7 +95,7 @@ describe("Кабинет", () => {
       "GET /athletes/": () => ({ status: 200, body: [card] }),
       "GET /athletes/7/": () => ({
         status: 200,
-        body: { ...card, date_of_birth: "2016-05-03", gender: "Мужской", coaches: ["Петров П."], rank: "", level: "", club: "Клуб", representatives: ["мама"] },
+        body: { ...card, date_of_birth: "2016-05-03", gender: "Мужской", coaches: ["Петров П."], rank: "", first_season: "", club: "Клуб", former_clubs: [], representatives: ["мама"] },
       }),
       "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
     });
@@ -143,7 +143,7 @@ describe("Кабинет", () => {
 });
 
 describe("Кабинет: документы (BL-38)", () => {
-  const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", level: "", club: "", representatives: [] };
+  const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [] };
   const docs = (health: boolean, submissions: unknown[] = []) => ({
     documents: card.documents,
     submissions,

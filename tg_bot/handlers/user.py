@@ -11,7 +11,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
-from school.models import Athlete as AthleteModel
 from tg_bot.handlers.auth import build_authenticated_keyboard
 from tg_bot.handlers.auth import start as start_command
 from tg_bot.handlers.onboarding import cancel_onboarding
@@ -105,19 +104,35 @@ PERSON_FIELD_ROWS = [
     ("email", "phone"),
 ]
 
-ATHLETE_LEVEL_LABELS = {code: label for code, label in AthleteModel.LEVEL_CHOICES}
+
+class _FirstSeasonLabels:
+    """Подписи «первого сезона» строятся от текущего сезона (BL-57), поэтому вычисляются при обращении."""
+
+    def _labels(self):
+        from school.seasons import first_season_choices
+
+        return dict(first_season_choices())
+
+    def __contains__(self, key):
+        return key in self._labels()
+
+    def get(self, key, default=None):
+        return self._labels().get(key, default)
+
+
+ATHLETE_LEVEL_LABELS = _FirstSeasonLabels()
 LEVEL_INPUT_PATTERN = re.compile(r"^(20\d{2})\s*[-/]\s*(20\d{2})$")
 
 
 ATHLETE_FIELD_CONFIG = {
     "athlete_level": {
-        "button": "Сезон старта",
-        "title": "Сезон старта",
-        "attr": "level",
+        "button": "Первый сезон",
+        "title": "Первый сезон",
+        "attr": "first_season",
         "type": "athlete_level",
         "allow_clear": False,
         "prompt": "Введите сезон в формате 2024/2025 (сейчас: {current}).",
-        "success": "Сезон старта обновлён: {value}.",
+        "success": "Первый сезон обновлён: {value}.",
         "model": "athlete",
     },
     "athlete_rank": {
@@ -396,7 +411,7 @@ def _compose_member_editor_text(person) -> str:
     if athlete:
         lines.append("")
         lines.append("Данные спортсмена:")
-        level_display = athlete.get_level_display() if hasattr(athlete, "get_level_display") else ""
+        level_display = athlete.get_first_season_display() if athlete.first_season else ""
         lines.append(f"• Катается с сезона: {level_display or '—'}")
         for field_key in ["athlete_rank", "athlete_comment"]:
             config = ATHLETE_FIELD_CONFIG[field_key]

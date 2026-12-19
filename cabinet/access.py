@@ -3,7 +3,8 @@
 Проверяется на каждом запросе по базе, без кэша:
 пользователь по Telegram id → участник организации с действующим доступом → связан с человеком → согласие на
 текущую версию текста → спортсмены его семей (взрослый член семьи: мама, папа, опекун, представитель, бабушка,
-дедушка) и он сам, если он совершеннолетний спортсмен. Позже вместо семей — `Guardianship` (BL-43).
+дедушка) и он сам, если он совершеннолетний спортсмен; из них — только действующие члены клуба организации
+(открытый период `ClubMembership`, BL-56). Нет таких — «Доступ закрыт». Позже вместо семей — `Guardianship` (BL-43).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from consents import services as consents
 from organizations.auth import person_for
 from organizations.models import Membership
 from organizations.permissions import has_site_access
+from school import clubs
 from school.models import Athlete
 from users.models import UserPersonLink, UserPersonLinkStatus
 
@@ -85,5 +87,15 @@ def resolve(user, organization) -> CabinetAccess:
         return CabinetAccess(CLOSED, user=user, person=person, scope=scope)
     if scope.state != "given":
         return CabinetAccess(CONSENT_REQUIRED, user=user, person=person, scope=scope)
-    ids = list(athletes_for(person).values_list("pk", flat=True))
+    ids = visible_athlete_ids(athletes_for(person).values_list("pk", flat=True), organization)
+    if not ids:
+        # BL-56: Кабинет — только для семей действующих членов клуба; нет таких спортсменов — «Доступ закрыт»
+        return CabinetAccess(REVOKED, user=user, person=person, scope=scope)
     return CabinetAccess(READY, user=user, person=person, scope=scope, athlete_ids=ids)
+
+
+def visible_athlete_ids(candidate_ids, organization) -> list[int]:
+    """Спортсмены, открытые в Кабинете: открыт период в клубе организации (BL-56, BL-57)."""
+    candidates = list(candidate_ids)
+    active = clubs.active_member_ids(candidates, organization)
+    return [pk for pk in candidates if pk in active]

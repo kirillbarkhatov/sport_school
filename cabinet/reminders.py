@@ -19,6 +19,7 @@ from telegram.error import TelegramError
 
 from access.services import REPRESENTATIVE_RELATIONS
 from organizations.scoping import scope_organization
+from school import clubs
 from school import document_status as ds
 from school.models import AthleteDocument, DocumentType, FamilyMember
 from users.models import User
@@ -36,7 +37,10 @@ def due_documents(today: dt.date):
     links = AthleteDocument.objects.filter(
         is_actual=True, doc_type__in=ds.DATED, valid_until__in=list(dates)
     ).select_related("athlete__person")
-    return [(link, dates[link.valid_until]) for link in links]
+    links = list(links)
+    # BL-56: только действующий состав клуба (открытый период); остальным доступ к Кабинету закрыт
+    active = clubs.active_member_ids({link.athlete_id for link in links}, scope_organization())
+    return [(link, dates[link.valid_until]) for link in links if link.athlete_id in active]
 
 
 def recipients(link: AthleteDocument, organization) -> list[User]:

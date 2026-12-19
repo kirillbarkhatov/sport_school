@@ -77,6 +77,7 @@ from school.models import (
     Group,
     Person,
 )
+from school.seasons import first_season_choices
 from school.tasks import (
     enqueue_documents_for_ai_analysis,
     monitor_athlete_document_analysis_status,
@@ -129,7 +130,17 @@ def _build_athlete_certificate_context(athlete: Athlete) -> dict[str, object]:
     inactive_docs = [item for item in med_docs if not item.is_actual]
 
     active_payload = None
-    if active_doc:
+    if active_doc and active_doc.document_id is None:  # BL-57: бумажный оригинал у клуба, файла нет
+        active_payload = {
+            "id": active_doc.id,
+            "valid_until": active_doc.valid_until,
+            "valid_until_iso": active_doc.valid_until.isoformat() if active_doc.valid_until else "",
+            "needs_clarification": active_doc.needs_valid_until_clarification,
+            "preview_url": "",
+            "file_name": "Бумажный оригинал у клуба",
+            "preview_kind": "none",
+        }
+    elif active_doc:
         original_name = (active_doc.document.original_name or "").lower()
         mime_type = (active_doc.document.mime_type or "").lower()
         is_image = mime_type.startswith("image/") or original_name.endswith(
@@ -153,6 +164,7 @@ def _build_athlete_certificate_context(athlete: Athlete) -> dict[str, object]:
             "file_name": item.document.original_name or "Документ",
         }
         for item in inactive_docs
+        if item.document_id
     ]
 
     return {
@@ -302,7 +314,7 @@ class AthleteListView(ApprovedUserRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         context["external_filter"] = self.request.GET.get(EXTERNAL_FILTER_PARAM, "")
-        context["level_choices"] = Athlete.LEVEL_CHOICES
+        context["level_choices"] = first_season_choices()
         context["groups"] = get_group_queryset_for_user(user).prefetch_related("athletes").order_by("name")
         return context
 
@@ -592,12 +604,14 @@ class AthleteInlineUpdateView(ApprovedUserRequiredMixin, View):
 
         level = payload.get("level")
         if level is not None:
-            valid_levels = {choice for choice, _ in Athlete.LEVEL_CHOICES}
+            from .seasons import first_season_choices
+
+            valid_levels = {choice for choice, _ in first_season_choices()}
             if level not in valid_levels:
                 return JsonResponse({"error": "invalid_level"}, status=400)
-            if athlete.level != level:
-                athlete.level = level
-                updated_fields.append("level")
+            if athlete.first_season != level:
+                athlete.first_season = level
+                updated_fields.append("first_season")
 
         text_fields = {
             "rank": "rank",
@@ -633,7 +647,7 @@ class AthleteInlineUpdateView(ApprovedUserRequiredMixin, View):
 
         response_payload.update(
             {
-                "level": athlete.level,
+                "level": athlete.first_season,
                 "rank": athlete.rank or "",
                 "medical_certificate": athlete.medical_certificate or "",
                 "comment": athlete.comment or "",
@@ -1780,7 +1794,7 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
     if not athlete:
         athlete = Athlete.objects.create(
             person=person,
-            level=Athlete.LEVEL_CHOICES[0][0],
+            first_season="unknown",
             rank=rank,
         )
     elif rank and athlete.rank != rank:

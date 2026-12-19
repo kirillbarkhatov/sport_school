@@ -88,7 +88,7 @@ def build_members_payload() -> dict[str, Any]:
                 "is_athlete": bool(athlete),
                 "athlete": {
                     "athlete_id": athlete.id,
-                    "level": athlete.level,
+                    "level": athlete.first_season,  # BL-57: ключ контракта ИИ-помощника не меняется
                     "rank": athlete.rank,
                     "comment": athlete.comment,
                 }

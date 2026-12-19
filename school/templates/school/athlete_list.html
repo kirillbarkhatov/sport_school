@@ -27,7 +27,7 @@
                         <th scope="col">Спортсмен</th>
                         <th scope="col" style="width: 8rem;">Год</th>
                         <th scope="col" style="min-width: 12rem;">Группы</th>
-                        <th scope="col" style="width: 10rem;">Сезон старта</th>
+                        <th scope="col" style="width: 10rem;">Первый сезон</th>
                         <th scope="col" style="width: 9rem;">Разряд</th>
                         <th scope="col" style="width: 11rem;">Мед. справка</th>
                         <th scope="col" style="min-width: 16rem;">Комментарий</th>
@@ -94,7 +94,7 @@
                         <td>
                             <select class="form-select form-select-sm" data-field="level">
                                 {% for value, label in level_choices %}
-                                    <option value="{{ value }}" {% if athlete.level == value %}selected{% endif %}>
+                                    <option value="{{ value }}" {% if athlete.first_season == value %}selected{% endif %}>
                                         {{ label }}
                                     </option>
                                 {% endfor %}

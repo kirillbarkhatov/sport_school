@@ -10,6 +10,7 @@ from django.apps import apps
 ORG_OWNED = {
     "school.Person",
     "school.Athlete",
+    "school.ClubMembership",
     "school.Coach",
     "school.PotentialClient",
     "school.Group",

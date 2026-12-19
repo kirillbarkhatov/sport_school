@@ -98,8 +98,9 @@ class AthleteDetailSerializer(AthleteCardSerializer):
     gender = serializers.CharField()
     coaches = serializers.ListField(child=serializers.CharField())
     rank = serializers.CharField()
-    level = serializers.CharField()
-    club = serializers.CharField()
+    first_season = serializers.CharField()
+    club = serializers.CharField(help_text="Клуб сейчас, «Без клуба» или пусто — не указан")
+    former_clubs = serializers.ListField(child=serializers.CharField(), help_text="Бывшие клубы и сезоны")
     representatives = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")
 
 

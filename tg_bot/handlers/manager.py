@@ -154,8 +154,8 @@ def _format_family_members(family: Family) -> list[str]:
         athlete = getattr(person, "athlete", None)
         if athlete:
             extras.append("спортсмен")
-            if athlete.level:
-                extras.append(f"сезон {athlete.level}")
+            if athlete.first_season and athlete.first_season != "unknown":
+                extras.append(f"первый сезон {athlete.get_first_season_display()}")
         detail = f"{title} ({', '.join(extras)})" if extras else title
         lines.append(f"• {detail}")
     return lines
@@ -369,9 +369,9 @@ def _format_user_details(user: User) -> str:
         athlete = getattr(person, "athlete", None)
         if athlete:
             lines.append("  Спортсмен:")
-            level_display = athlete.get_level_display() if hasattr(athlete, "get_level_display") else athlete.level
+            level_display = athlete.get_first_season_display() if athlete.first_season else ""
             if level_display:
-                lines.append(f"    • Сезон: {level_display}")
+                lines.append(f"    • Первый сезон: {level_display}")
             if athlete.rank:
                 lines.append(f"    • Разряд: {athlete.rank}")
     return "\n".join(lines)
@@ -552,9 +552,8 @@ def _format_athlete_overview(athlete: Athlete) -> str:
         contact_parts.append(person.email)
     if contact_parts:
         lines.append(f"Контакты: {', '.join(contact_parts)}")
-    if athlete.level:
-        level_display = athlete.get_level_display() if hasattr(athlete, "get_level_display") else athlete.level
-        lines.append(f"Сезон старта: {level_display}")
+    if athlete.first_season:
+        lines.append(f"Первый сезон: {athlete.get_first_season_display()}")
     if athlete.rank:
         lines.append(f"Разряд: {athlete.rank}")
     groups = list(athlete.groups.all())

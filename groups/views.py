@@ -132,7 +132,7 @@ def _serialize_group_members(group: Group) -> list[dict[str, object]]:
             {
                 "id": athlete.id,
                 "full_name": full_name or f"Спортсмен #{athlete.id}",
-                "level": athlete.level or "",
+                "level": athlete.first_season or "",
                 "rank": athlete.rank or "",
             }
         )

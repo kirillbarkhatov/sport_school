@@ -53,7 +53,7 @@ def club(tmp_path):
         athletes = {}
         for surname, name in (("Синтетов", "Иван"), ("Синтетов", "Пётр"), ("Образцова", "Анна")):
             person = Person.objects.create(surname=surname, name=name)
-            athletes[(surname, name)] = Athlete.objects.create(person=person, level="unknown")
+            athletes[(surname, name)] = Athlete.objects.create(person=person, first_season="unknown")
         known = b"%PDF-1.4 known"
         existing = Document.objects.create(
             file="documents/2026/01/known.pdf",

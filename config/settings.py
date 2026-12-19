@@ -192,6 +192,9 @@ LANGUAGE_CODE = "ru-ru"
 
 TIME_ZONE = "Europe/Moscow"
 
+# BL-57: месяц начала сезона клуба (1 октября – 30 сентября, решение владельца 19.12.2026)
+SEASON_START_MONTH = int(os.getenv("SEASON_START_MONTH", "10"))
+
 USE_I18N = True
 
 USE_TZ = True
