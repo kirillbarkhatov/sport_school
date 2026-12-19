@@ -15,16 +15,17 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from access import representatives
 from access import services as access_services
 from access.models import RepresentativeInvitation
 from access.services import audit
 from access.views import bot_start_link, qr_data_uri
-from cabinet import submissions
-from cabinet.models import DocumentSubmission
+from cabinet import data_changes, submissions
+from cabinet.models import DataChangeRequest, DocumentSubmission
 from organizations.context import organization_context
 from organizations.models import Membership
 from organizations.permissions import roles_for
-from school import clubs, seasons
+from school import clubs, file_links, seasons
 from school import document_status as ds
 from school.merge import similar_athletes
 from school.models import (
@@ -42,7 +43,7 @@ from school.models import (
 from users import site_access
 from users.models import UserPersonLink
 
-from . import actions, coach, exports, files, sections, staff
+from . import actions, coach, exports, files, search, sections, staff
 from . import roster as builders
 from . import serializers as s
 from .permissions import IsClubStaff, IsCoachView, IsSiteUser, organization_of
@@ -202,6 +203,11 @@ class OptionsView(ManageView):
                 "first_seasons": [{"value": v, "label": label} for v, label in seasons.first_season_choices()],
                 "seasons": [{"value": v, "label": seasons.label(v)} for v in seasons.seasons_back(30)],
                 "doc_types": [{"value": t.value, "label": t.label, "dated": t in ds.DATED} for t in DocumentType],
+                "relations": [
+                    {"value": v, "label": label}
+                    for v, label in FamilyMember.FAMILY_RELATION
+                    if v in access_services.REPRESENTATIVE_RELATIONS
+                ],
                 "max_document_mb": files.MAX_DOCUMENT_MB,
             }
         )
@@ -239,6 +245,29 @@ class SimilarView(ManageView):
                 }
                 for a in found
             ]
+        )
+
+
+class AthleteSearchView(ManageView):
+    """«Добавить спортсмена» → «Найдено в базе»: карточки, федерации, трансляции (BL-64)."""
+
+    @extend_schema(
+        operation_id="search_athletes",
+        parameters=[
+            OpenApiParameter("surname", str, required=True),
+            OpenApiParameter("name", str),
+            OpenApiParameter("date_of_birth", str, description="ГГГГ-ММ-ДД"),
+        ],
+        responses={200: s.AthleteSearchSerializer},
+    )
+    def get(self, request):
+        q = request.query_params
+        surname = (q.get("surname") or "").strip()
+        if len(surname) < 2:
+            return Response({"cards": [], "federation": [], "live": []})
+        born = parse_date(q.get("date_of_birth") or "") if q.get("date_of_birth") else None
+        return Response(
+            search.search(self.organization, surname=surname, name=(q.get("name") or "").strip(), born=born)
         )
 
 
@@ -362,6 +391,21 @@ class DocumentView(WriteView):
         return Response({"card": self.card(link.athlete), "before": before})
 
 
+class DocumentMakeCurrentView(WriteView):
+    @extend_schema(
+        operation_id="make_document_current",
+        request=None,
+        responses={200: s.MakeCurrentResultSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, link_id: int):
+        link = self.link(link_id)
+        try:
+            previous = actions.make_current(link, organization=self.organization, actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response({"card": self.card(link.athlete), "previous_id": previous})
+
+
 class DocumentLinkView(WriteView):
     @extend_schema(
         operation_id="document_link",
@@ -375,7 +419,7 @@ class DocumentLinkView(WriteView):
         except actions.ActionError as exc:
             return _bad(exc)
         url = reverse("manage_api:document-file", args=[token])
-        return Response({"url": url, "expires_in": files.DOCUMENT_LINK_SECONDS})
+        return Response(file_links.link_payload(link.document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 INLINE_TYPES = frozenset(files.MIME.values()) - {"image/heic"}
@@ -393,6 +437,7 @@ def _file_response(fieldfile, name: str, content_type: str) -> FileResponse:
     response["Cache-Control"] = "no-store"
     response["Referrer-Policy"] = "no-referrer"
     response["X-Content-Type-Options"] = "nosniff"
+    response["X-Frame-Options"] = "SAMEORIGIN"  # BL-63: просмотр PDF во фрейме на своей странице
     return response
 
 
@@ -550,9 +595,8 @@ class FileOpenView(UnboundView):
         document = self.document(document_id)
         audit(self.organization, request.user, "manage_file_open", "document", document.pk)
         token = files.unbound_token(document.pk, request.user.pk)
-        return Response(
-            {"url": reverse("manage_api:file-content", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
-        )
+        url = reverse("manage_api:file-content", args=[token])
+        return Response(file_links.link_payload(document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 class FileContentView(UnboundView):
@@ -674,9 +718,8 @@ class ReviewLinkView(SubmissionView):
         item = self.submission(pk)
         audit(self.organization, request.user, "document_submission_view", "document_submission", item.pk)
         token = files.submission_token(item.pk, request.user.pk)
-        return Response(
-            {"url": reverse("manage_api:review-file", args=[token]), "expires_in": files.DOCUMENT_LINK_SECONDS}
-        )
+        url = reverse("manage_api:review-file", args=[token])
+        return Response(file_links.link_payload(item.document, url, files.DOCUMENT_LINK_SECONDS))
 
 
 class ReviewFileView(SubmissionView):
@@ -730,6 +773,47 @@ class ReviewRejectView(SubmissionView):
         return Response({"detail": "Документ отклонён, представителю придёт сообщение"})
 
 
+class DataChangesView(ManageView):
+    """«Изменения данных» (BL-67): исправления из Кабинета на проверку."""
+
+    @extend_schema(operation_id="data_changes", responses={200: s.DataChangesSerializer})
+    def get(self, request):
+        return Response(data_changes.review(self.organization))
+
+
+class DataChangeAcceptView(WriteView):
+    @extend_schema(
+        operation_id="data_change_accept",
+        request=None,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        try:
+            data_changes.accept(pk, reviewer=request.user, organization=self.organization)
+        except DataChangeRequest.DoesNotExist as exc:
+            raise Http404 from exc
+        except data_changes.DataChangeError as exc:
+            return _bad(exc)
+        return Response({"detail": "Изменение принято"})
+
+
+class DataChangeRejectView(WriteView):
+    @extend_schema(
+        operation_id="data_change_reject",
+        request=s.ReviewRejectSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, pk: int):
+        data = self.input(s.ReviewRejectSerializer)
+        try:
+            data_changes.reject(pk, reviewer=request.user, reason=data["reason"], organization=self.organization)
+        except DataChangeRequest.DoesNotExist as exc:
+            raise Http404 from exc
+        except data_changes.DataChangeError as exc:
+            return _bad(exc)
+        return Response({"detail": "Изменение отклонено, представителю придёт сообщение"})
+
+
 class AccessView(ManageView):
     @extend_schema(
         operation_id="access",
@@ -739,6 +823,58 @@ class AccessView(ManageView):
     def get(self, request):
         q = (request.query_params.get("q") or "").strip()
         return Response(staff.access(self.organization, q=q, status=request.query_params.get("status") or ""))
+
+
+class AthleteAccessResolveView(WriteView):
+    """«Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66). Ничего не меняет."""
+
+    @extend_schema(
+        operation_id="athlete_access_resolve",
+        parameters=[OpenApiParameter("q", str, description="Ссылка t.me/…, @ник или Telegram ID")],
+        responses={200: s.TelegramResolveSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request, athlete_id: int):
+        self.athlete(athlete_id)
+        resolved = representatives.resolve_telegram(request.query_params.get("q") or "")
+        return Response(
+            {
+                "kind": resolved.kind,
+                "tg_id": resolved.tg_id,
+                "candidates": [vars(c) for c in resolved.candidates],
+            }
+        )
+
+
+class AthleteAccessView(WriteView):
+    """«Дать доступ» представителю по подтверждённому Telegram ID (BL-66)."""
+
+    @extend_schema(
+        operation_id="athlete_give_access",
+        request=s.GiveAccessSerializer,
+        responses={200: s.GiveAccessResultSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int):
+        athlete = self.athlete(athlete_id)
+        data = self.input(s.GiveAccessSerializer)
+        try:
+            result = representatives.give_access(
+                athlete,
+                tg_id=data["tg_id"],
+                actor=request.user,
+                person_id=data.get("person_id"),
+                new={k: data.get(k, "") for k in ("surname", "name", "middlename", "relation")},
+            )
+        except access_services.AccessError as exc:
+            return _bad(exc)
+        link = bot_start_link(result.invitation_token) if result.invitation_token else ""
+        return Response(
+            {
+                "status": result.status,
+                "link": link,
+                "qr": qr_data_uri(link) if link else "",
+                "card": self.card(athlete),
+            }
+        )
 
 
 class AccessActionView(WriteView):

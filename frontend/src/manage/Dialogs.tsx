@@ -33,11 +33,14 @@ function Actions({ busy, onCancel, submit }: { busy: boolean; onCancel: () => vo
 
 export function AthleteForm({
   card,
+  initial,
   onClose,
   onSaved,
   onOpen,
 }: {
   card?: AthleteCard;
+  /** Подстановка из поиска «Найдено в базе» (BL-64): ФИО, дата, пол, связь со спортсменом федерации. */
+  initial?: Partial<AthleteWrite>;
   onClose: () => void;
   onSaved: (card: AthleteCard, before?: Partial<AthleteWrite>) => void;
   onOpen?: (id: number) => void;
@@ -53,6 +56,7 @@ export function AthleteForm({
     rank: card?.rank ?? "",
     first_season: card?.first_season ?? "",
     group_ids: card?.groups.map((g) => g.id) ?? [],
+    ...initial,
   }));
   const [similar, setSimilar] = useState<SimilarAthlete[]>([]);
   const [error, setError] = useState("");
@@ -61,7 +65,7 @@ export function AthleteForm({
 
   const surname = form.surname ?? "";
   useEffect(() => {
-    if (card || surname.trim().length < 2) return;
+    if (card || initial || surname.trim().length < 2) return;
     const timer = window.setTimeout(() => {
       api
         .similar({ surname: surname.trim(), name: form.name, date_of_birth: form.date_of_birth })
@@ -69,7 +73,7 @@ export function AthleteForm({
         .catch(() => setSimilar([]));
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [api, card, surname, form.name, form.date_of_birth]);
+  }, [api, card, initial, surname, form.name, form.date_of_birth]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

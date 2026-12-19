@@ -44,7 +44,8 @@ services:
       timeout: 3s
       retries: 5
 
-  # Одноразовый шаг перед стартом приложения: проверка БД, миграции, статика
+  # Одноразовый шаг перед стартом приложения: проверка БД, миграции, статика. Для первого запуска
+  # (`docker compose up`); деплой (scripts/deploy_dev.sh) запускает эти шаги сам и только нужные.
   migrate:
     <<: *app
     restart: "no"
@@ -80,7 +81,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 20s
+      # В период запуска проверка каждые 2 с: деплой ждёт готовности ~5 с, а не до 30 (BL-61, Docker ≥ 25)
+      start_period: 60s
+      start_interval: 2s
 
   bot:
     <<: *app

@@ -83,7 +83,17 @@ export const card: AthleteCard = {
   is_member: true,
   former_clubs: ["Другой клуб (2018/19)"],
   photo_url: "",
-  representatives: [{ name: "Родитель Тест", relation: "Мама", has_telegram: true }],
+  representatives: [
+    {
+      person_id: 11,
+      name: "Родитель Тест",
+      relation: "Мама",
+      has_telegram: true,
+      has_telegram_id: false,
+      status: "none",
+      status_label: "нет учётной записи",
+    },
+  ],
   season_documents: roster.rows[0]!.documents,
   documents: [],
   periods: [
@@ -104,5 +114,6 @@ export const card: AthleteCard = {
     },
   ],
   journal: [{ at: "2026-12-19T10:00:00Z", action: "club_membership_open", text: "Открыт период в клубе", actor: "" }],
+  external: [],
   duplicate: false,
 };

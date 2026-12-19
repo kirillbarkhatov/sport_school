@@ -71,3 +71,48 @@ class DocumentReminder(OrgOwned):
                 fields=["athlete_document", "user", "days_before"], name="uniq_document_reminder_per_threshold"
             )
         ]
+
+
+class DataChangeRequest(OrgOwned):
+    """Предложение исправить сведения из Кабинета (BL-67): ФИО представителя, ФИО и дата рождения ребёнка.
+
+    Телефон и e-mail представитель меняет сразу — сюда они не попадают. Менеджер принимает предложение (поля
+    человека меняются) или отклоняет с причиной; решение — сообщением в бот без персональных данных.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "На проверке"
+        ACCEPTED = "accepted", "Принято"
+        REJECTED = "rejected", "Отклонено"
+
+    person = models.ForeignKey("school.Person", on_delete=models.CASCADE, related_name="change_requests")
+    athlete = models.ForeignKey(
+        Athlete,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="change_requests",
+        help_text="Если исправляются сведения о ребёнке",
+    )
+    changes = models.JSONField(default=dict, verbose_name="Было → стало", help_text='{"поле": {"old": …, "new": …}}')
+    comment = models.CharField(max_length=500, blank=True, verbose_name="Комментарий представителя")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="data_change_requests"
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reject_reason = models.CharField(max_length=200, blank=True, verbose_name="Причина отклонения")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    notified_at = models.DateTimeField(null=True, blank=True, verbose_name="Уведомление о решении отправлено")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Изменение данных из Кабинета"
+        verbose_name_plural = "Изменения данных из Кабинета"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["person", "status"])]
+
+    def __str__(self):
+        return f"Изменение данных #{self.pk} — {self.get_status_display()}"

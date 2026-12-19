@@ -12,12 +12,19 @@ export type DocCell = Schemas["DocCell"];
 export type AthleteCard = Schemas["AthleteCard"];
 export type Options = Schemas["Options"];
 export type SimilarAthlete = Schemas["SimilarAthlete"];
+export type AthleteSearch = Schemas["AthleteSearch"];
+export type FoundFederation = Schemas["FoundFederation"];
 export type AthleteWrite = Schemas["AthleteWriteRequest"];
 export type AthleteUpdateResult = Schemas["AthleteUpdateResult"];
 export type LeaveResult = Schemas["LeaveResult"];
 export type MergeResult = Schemas["MergeResult"];
 export type DocumentUpdate = Schemas["PatchedDocumentUpdateRequest"];
 export type DocumentUpdateResult = Schemas["DocumentUpdateResult"];
+export type MakeCurrentResult = Schemas["MakeCurrentResult"];
+export type DocumentLink = Schemas["DocumentLink"];
+export type TelegramResolve = Schemas["TelegramResolve"];
+export type GiveAccess = Schemas["GiveAccessRequest"];
+export type GiveAccessResult = Schemas["GiveAccessResult"];
 export type PeriodWrite = Schemas["PatchedPeriodWriteRequest"];
 export type PeriodResult = Schemas["PeriodResult"];
 export type UnboundList = Schemas["UnboundList"];
@@ -27,6 +34,8 @@ export type Transfer = Schemas["Transfer"];
 export type ExportCompetition = Schemas["ExportCompetition"];
 export type Review = Schemas["Review"];
 export type ReviewPending = Schemas["ReviewPending"];
+export type DataChanges = Schemas["DataChanges"];
+export type DataChangeItem = Schemas["DataChangeItem"];
 export type Access = Schemas["Access"];
 export type AccessFamily = Schemas["AccessFamily"];
 export type Invitation = Schemas["Invitation"];
@@ -110,6 +119,14 @@ export class ManageApi {
     return this.request<SimilarAthlete[]>("GET", `/athletes/similar/?${q.toString()}`);
   }
 
+  searchAthletes(params: { surname: string; name?: string; date_of_birth?: string | null }) {
+    const q = new URLSearchParams();
+    q.set("surname", params.surname);
+    if (params.name) q.set("name", params.name);
+    if (params.date_of_birth) q.set("date_of_birth", params.date_of_birth);
+    return this.request<AthleteSearch>("GET", `/athletes/search/?${q.toString()}`);
+  }
+
   createAthlete(data: AthleteWrite) {
     return this.request<AthleteCard>("POST", "/athletes/", data);
   }
@@ -138,8 +155,20 @@ export class ManageApi {
     return this.request<DocumentUpdateResult>("PATCH", `/documents/${linkId}/`, data);
   }
 
+  resolveTelegram(id: number, q: string) {
+    return this.request<TelegramResolve>("GET", `/athletes/${id}/access/resolve/?q=${encodeURIComponent(q)}`);
+  }
+
+  giveAccess(id: number, data: GiveAccess) {
+    return this.request<GiveAccessResult>("POST", `/athletes/${id}/access/`, data);
+  }
+
+  makeDocumentCurrent(linkId: number) {
+    return this.request<MakeCurrentResult>("POST", `/documents/${linkId}/make-current/`, {});
+  }
+
   documentLink(linkId: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/documents/${linkId}/link/`, {});
+    return this.request<DocumentLink>("POST", `/documents/${linkId}/link/`, {});
   }
 
   addPeriod(id: number, data: PeriodWrite) {
@@ -173,7 +202,7 @@ export class ManageApi {
   }
 
   fileLink(documentId: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/files/${documentId}/link/`, {});
+    return this.request<DocumentLink>("POST", `/files/${documentId}/link/`, {});
   }
 
   deleteFile(documentId: number) {
@@ -201,11 +230,23 @@ export class ManageApi {
   }
 
   reviewLink(id: number) {
-    return this.request<{ url: string; expires_in: number }>("POST", `/review/${id}/link/`, {});
+    return this.request<DocumentLink>("POST", `/review/${id}/link/`, {});
   }
 
   reviewAccept(id: number, data: { doc_type: string; valid_until?: string | null }) {
     return this.request<{ detail: string }>("POST", `/review/${id}/accept/`, data);
+  }
+
+  dataChanges() {
+    return this.request<DataChanges>("GET", "/changes/");
+  }
+
+  acceptChange(id: number) {
+    return this.request<{ detail: string }>("POST", `/changes/${id}/accept/`, {});
+  }
+
+  rejectChange(id: number, reason: string) {
+    return this.request<{ detail: string }>("POST", `/changes/${id}/reject/`, { reason });
   }
 
   reviewReject(id: number, reason: string) {

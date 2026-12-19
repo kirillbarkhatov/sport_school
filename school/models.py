@@ -1466,3 +1466,32 @@ class FamilyPayment(OrgOwned):
 
     def __str__(self):
         return f"{self.service} — {self.amount}"
+
+
+class AthleteExternalLink(OrgOwned):
+    """Карточка спортсмена ↔ спортсмен федерации (`federations.ExternalAthlete`), выбранный менеджером при создании
+    карточки или найденный позже (BL-64, решение владельца 3). Данные федераций платформенные; связь — клубная."""
+
+    athlete = models.ForeignKey(
+        Athlete, on_delete=models.CASCADE, related_name="external_links", verbose_name="Спортсмен"
+    )
+    external_athlete = models.ForeignKey(
+        "federations.ExternalAthlete",
+        on_delete=models.CASCADE,
+        related_name="club_links",
+        verbose_name="Спортсмен федерации",
+    )
+    created_by = models.ForeignKey(
+        "users.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Кто связал"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Связано")
+
+    class Meta:
+        verbose_name = "Связь со спортсменом федерации"
+        verbose_name_plural = "Связи со спортсменами федераций"
+        constraints = [
+            models.UniqueConstraint(fields=["athlete", "external_athlete"], name="uniq_athlete_external_link")
+        ]
+
+    def __str__(self):
+        return f"{self.athlete_id} ↔ {self.external_athlete_id}"

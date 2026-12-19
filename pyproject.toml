@@ -32,6 +32,7 @@ httpx = "^0.28"
 lxml = "^6.1"
 drf-spectacular = "^0.30"
 segno = "^1.6"
+pillow-heif = "^1"
 
 
 [tool.poetry.group.dev.dependencies]
@@ -41,6 +42,7 @@ pytest-django = "^4.14"
 factory-boy = "^3.3"
 ruff = "^0.17"
 pre-commit = "^4.7"
+pytest-xdist = "^3"
 
 [build-system]
 requires = ["poetry-core"]

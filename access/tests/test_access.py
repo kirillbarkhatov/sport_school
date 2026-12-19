@@ -131,7 +131,9 @@ def test_accept_grants_access_to_family_children(orgs):
     assert membership.status == Membership.Status.ACTIVE and membership.person == d.parent
     with organization_context(orgs.orgs["KS"]):
         assert UserPersonLink.objects.get(user=user).status == UserPersonLinkStatus.APPROVED
-        assert list(UserAthleteLink.objects.filter(user=user).values_list("athlete_id", flat=True)) == [d.athlete.pk]
+        # BL-66: доступ Кабинета идёт от семьи; UserAthleteLink в новых путях не пишется
+        assert not UserAthleteLink.objects.filter(user=user).exists()
+        assert AuditLog.objects.filter(action="access_granted", target_id=str(user.pk)).exists()
     assert d.family.pk in user.get_accessible_family_ids()
     assert AuditLog.objects.filter(action="access_invitation_accepted", actor=user).exists()
 

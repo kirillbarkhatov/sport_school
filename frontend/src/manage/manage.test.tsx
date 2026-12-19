@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { ManageApi } from "./api";
@@ -27,7 +27,7 @@ function renderApp(path = "/") {
 describe("кабинет менеджера: состав", () => {
   it("рисует состав по возрастным группам и сводку", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { name: "Состав 2026/27" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Состав" })).toBeInTheDocument();
     expect(screen.getByText("2015–2016 · 1")).toBeInTheDocument();
     expect(screen.getByText("Альфова Синтетик")).toBeInTheDocument();
     expect(screen.getAllByText("есть у клуба, файла нет").length).toBe(2);
@@ -67,12 +67,10 @@ describe("кабинет менеджера: состав", () => {
     expect(fetchImpl).toHaveBeenCalledWith("/api/manage/v1/athletes/1/", expect.objectContaining({ credentials: "same-origin" }));
   });
 
-  it("прошлый сезон — только просмотр", async () => {
-    const fetchImpl = renderApp();
+  it("без выбора сезона: только текущий состав", async () => {
+    renderApp();
     await screen.findByText("Альфова Синтетик");
-    fireEvent.click(screen.getByRole("combobox", { name: "Сезон" }));
-    fireEvent.click(screen.getByText("Сезон 2025/26"));
-    await waitFor(() => expect(screen.getByText(/только просмотр/)).toBeInTheDocument());
-    expect(fetchImpl).toHaveBeenCalledWith("/api/manage/v1/roster/?season=2025-2026", expect.anything());
+    expect(screen.queryByRole("combobox", { name: "Сезон" })).toBeNull();
+    expect(screen.queryByText(/только просмотр/)).toBeNull();
   });
 });

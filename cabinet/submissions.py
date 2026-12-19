@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from access.services import audit
 from school import document_status as ds
+from school import file_links
 from school.document_ingest import DocumentIngestValidationError, ingest_single_document
 from school.models import AthleteDocument, Document, DocumentAIAnalysis, DocumentType
 
@@ -55,6 +56,8 @@ def submit(*, user, athlete, doc_type: str, uploaded, organization, proposed_val
     pending = DocumentSubmission.objects.filter(submitted_by=user, status=DocumentSubmission.Status.PENDING)
     if pending.count() >= MAX_PENDING_PER_USER:
         raise SubmissionError("Слишком много документов ждут проверки — дождитесь решения по ним.")
+    if not photo:
+        uploaded = file_links.heic_to_jpeg(uploaded) or uploaded  # BL-63: HEIC → JPEG
     try:
         result = ingest_single_document(
             file_obj=uploaded,

@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .competition_groups import ensure_competition_scoring_groups_from_analysis
+from .document_actual import ensure_actual
 from .models import (
     Athlete,
     AthleteDocument,
@@ -40,6 +41,7 @@ _ATHLETE_DOC_TYPES = {
     DocumentType.INSURANCE,
     DocumentType.PASSPORT,
     DocumentType.BIRTH_CERTIFICATE,
+    DocumentType.OMS,
     DocumentType.RANK_BOOK,
     DocumentType.RUSADA_CERTIFICATE,
     DocumentType.OTHER,
@@ -598,6 +600,7 @@ def auto_bind_document_by_analysis(document: Document) -> AutoBindResult:
             },
         )
         sync_athlete_document_from_analysis(document)
+        ensure_actual(athlete, doc_type)  # D25
         return AutoBindResult(bound=True, entity_type="athlete", entity_id=athlete.id, doc_type=doc_type)
 
     return AutoBindResult(bound=False)
@@ -756,6 +759,9 @@ def bind_document_to_athlete(*, document: Document, athlete: Athlete, doc_type: 
     )
     if doc_type == DocumentType.MED_CERT:
         _sync_med_cert_actual_flags(athlete)
+    # D25: остальные типы оставались архивными — действующим становится документ, если действующего этого типа нет
+    ensure_actual(athlete, doc_type)
+    link.refresh_from_db()
     return link
 
 

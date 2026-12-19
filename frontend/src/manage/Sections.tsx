@@ -13,7 +13,9 @@ import {
   type UnboundList,
 } from "./api";
 import { formatDate, useManage } from "./context";
-import { errorText, openSigned, useOptions } from "./hooks";
+import { errorText, useOptions } from "./hooks";
+import { useViewer } from "./viewer";
+import { cached, remember } from "./cache";
 import { Icon } from "../shared/icons";
 import { DateField, Modal } from "./Modal";
 import { Select } from "./Select";
@@ -28,17 +30,18 @@ function Loading({ error }: { error: string }) {
   );
 }
 
-function useLoad<T>(load: () => Promise<T>): [T | null, string, () => void] {
-  const [data, setData] = useState<T | null>(null);
+function useLoad<T>(load: () => Promise<T>, key?: string): [T | null, string, () => void] {
+  const { api } = useManage();
+  const [data, setData] = useState<T | null>(() => (key ? cached<T>(api, key) : null));
   const [error, setError] = useState("");
   const reload = useCallback(() => {
     load()
       .then((d) => {
-        setData(d);
+        setData(key ? remember(api, key, d) : d);
         setError("");
       })
       .catch((e) => setError(errorText(e)));
-  }, [load]);
+  }, [load, api, key]);
   useEffect(reload, [reload]);
   return [data, error, reload];
 }
@@ -50,8 +53,9 @@ const sizeText = (bytes: number) => (bytes > 1024 * 1024 ? `${(bytes / 1024 / 10
 export function FilesPage() {
   const { api, me, toast, readOnly } = useManage();
   const load = useCallback(() => api.files(), [api]);
-  const [data, error, reload] = useLoad<UnboundList>(load);
+  const [data, error, reload] = useLoad<UnboundList>(load, "files");
   const [binding, setBinding] = useState<UnboundFile | null>(null);
+  const [viewer, openViewer] = useViewer(toast);
 
   if (!data) return <Loading error={error} />;
   const remove = async (file: UnboundFile) => {
@@ -65,6 +69,7 @@ export function FilesPage() {
   };
   return (
     <>
+      {viewer}
       <h1>Файлы без спортсмена</h1>
       <p className="muted">
         {data.total} файлов загружены, но не привязаны к спортсмену. Откройте файл, выберите спортсмена и тип документа.
@@ -86,7 +91,7 @@ export function FilesPage() {
               )}
             </div>
             <div className="row-acts">
-              <button type="button" className="btn sm" aria-label={`Открыть ${f.name}`} onClick={() => openSigned(() => api.fileLink(f.id), toast)}>
+              <button type="button" className="btn sm" aria-label={`Открыть ${f.name}`} onClick={() => openViewer([{ key: f.id, label: f.name, load: () => api.fileLink(f.id) }])}>
                 <Icon name="eye" />
                 Открыть
               </button>
@@ -218,7 +223,7 @@ function BindDialog({ file, onClose, onDone }: { file: UnboundFile; onClose: () 
 export function FormerPage({ onOpen }: { onOpen: (id: number) => void }) {
   const { api, toast, readOnly } = useManage();
   const load = useCallback(() => api.former(), [api]);
-  const [rows, error, reload] = useLoad<FormerAthlete[]>(load);
+  const [rows, error, reload] = useLoad<FormerAthlete[]>(load, "former");
   if (!rows) return <Loading error={error} />;
   const open = rows.filter((r) => r.needs_close);
   const close = async (ids: number[]) => {
@@ -291,7 +296,7 @@ export function FormerPage({ onOpen }: { onOpen: (id: number) => void }) {
 export function TransferPage() {
   const { api, toast } = useManage();
   const load = useCallback(() => api.transfer(), [api]);
-  const [data, error, reload] = useLoad<Transfer>(load);
+  const [data, error, reload] = useLoad<Transfer>(load, "transfer");
   const [leaving, setLeaving] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState(false);
   if (!data) return <Loading error={error} />;

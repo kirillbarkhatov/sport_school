@@ -220,26 +220,26 @@ describe("Кабинет: документы (BL-38)", () => {
   });
 
   it("отклонённая загрузка показывает причину, «Открыть» берёт ссылку на файл", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const rejected = { id: 9, type: "insurance", label: "Страховка", status: "rejected", reject_reason: "Не читается", created_at: "2026-12-16T10:00:00Z", reviewed_at: "2026-12-16T11:00:00Z", valid_until: null, can_view: true };
     const { impl } = base({
       "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true, [rejected]) }),
-      "POST /submissions/9/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/abc/", expires_in: 300 } }),
+      "POST /submissions/9/link/": () => ({ status: 200, body: { url: "https://storage.example/abc.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "abc.jpg", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
     expect(await screen.findByTestId("submission-9")).toHaveTextContent("не принят: Не читается");
     await userEvent.click(within(screen.getByTestId("submission-9")).getByRole("button", { name: "Открыть" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/\/api\/cabinet\/v1\/files\/abc\/$/), "_blank", "noopener,noreferrer"));
-    opened.mockRestore();
+    // BL-63: файл открывается в окне поверх Кабинета, ссылка — прямо на хранилище
+    expect(await screen.findByRole("img", { name: "abc.jpg" })).toHaveAttribute("src", "https://storage.example/abc.jpg");
+    await userEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
+    expect(screen.queryByRole("dialog", { name: /Просмотр/ })).not.toBeInTheDocument();
   });
 
   it("карточки (BL-53): статус словами, «есть у клуба», «Открыть» действующий и прежнюю версию", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const { impl, calls } = base({
       "GET /athletes/7/documents/": () => ({ status: 200, body: docs(true) }),
-      "POST /athletes/7/documents/31/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/a/", expires_in: 300 } }),
-      "POST /athletes/7/documents/30/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/doc/b/", expires_in: 300 } }),
+      "POST /athletes/7/documents/31/link/": () => ({ status: 200, body: { url: "https://storage.example/a.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "a.jpg", direct: true, fallback_url: "" } }),
+      "POST /athletes/7/documents/30/link/": () => ({ status: 200, body: { url: "https://storage.example/b.jpg", expires_in: 300, content_type: "image/jpeg", file_name: "b.jpg", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Документы" }));
@@ -253,13 +253,17 @@ describe("Кабинет: документы (BL-38)", () => {
     expect(within(ins).getByRole("button", { name: /Загрузить/ })).toBeInTheDocument();
     expect(within(med).getByRole("button", { name: /Заменить/ })).toBeInTheDocument();
     await userEvent.click(within(med).getByRole("button", { name: "Открыть" }));
+    expect(await screen.findByRole("img", { name: "a.jpg" })).toBeInTheDocument();
+    // листание к прежней версии в том же окне
+    await userEvent.click(screen.getByRole("button", { name: "Следующая версия" }));
+    expect(await screen.findByRole("img", { name: "b.jpg" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
     await userEvent.click(within(med).getByText(/Прежние версии/));
     await userEvent.click(within(med).getByRole("button", { name: "Открыть версию от 01.12.2025" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("img", { name: "b.jpg" })).toBeInTheDocument();
     expect(calls.map((c) => c.url)).toEqual(
       expect.arrayContaining([expect.stringMatching(/documents\/31\/link\/$/), expect.stringMatching(/documents\/30\/link\/$/)]),
     );
-    opened.mockRestore();
   });
 
   it("«Заменить» сразу открывает загрузку нужного типа, срок уходит в форме", async () => {
@@ -302,7 +306,6 @@ describe("Кабинет: документы (BL-38)", () => {
 
 describe("Кабинет: старты (BL-39, BL-44)", () => {
   it("заявки, документы соревнования и результат трансляции", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
     const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: [], photo_url: "" };
     const { impl } = fakeFetch({
       "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
@@ -323,7 +326,7 @@ describe("Кабинет: старты (BL-39, BL-44)", () => {
           },
         ],
       }),
-      "POST /athletes/7/starts/documents/11/link/": () => ({ status: 200, body: { url: "/api/cabinet/v1/files/start/x/", expires_in: 300 } }),
+      "POST /athletes/7/starts/documents/11/link/": () => ({ status: 200, body: { url: "https://storage.example/x.pdf", expires_in: 300, content_type: "application/octet-stream", file_name: "x.doc", direct: true, fallback_url: "" } }),
     });
     renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
     await userEvent.click(await screen.findByRole("button", { name: "Старты" }));
@@ -335,7 +338,100 @@ describe("Кабинет: старты (BL-39, BL-44)", () => {
     expect(past).toHaveTextContent("Мальчики 10 · 2 место из 14 · 1:02.10");
     expect(within(past).getByRole("link", { name: "Протокол" })).toHaveAttribute("href", "/live/abc");
     await userEvent.click(within(upcoming).getByRole("button", { name: "Положение" }));
-    await waitFor(() => expect(opened).toHaveBeenCalledWith(expect.stringMatching(/files\/start\/x\/$/), "_blank", "noopener,noreferrer"));
-    opened.mockRestore();
+    const viewer = await screen.findByRole("dialog", { name: "Просмотр: Документ соревнования" });
+    expect(await within(viewer).findByRole("link", { name: "Скачать файл" })).toHaveAttribute("href", "https://storage.example/x.pdf");
+  });
+});
+
+describe("Кабинет: мои данные (BL-67)", () => {
+  const data = {
+    self: { surname: "Тестова", name: "Анна", middlename: "", phone: "+70000000001", email: "" },
+    children: [{ athlete_id: 7, surname: "Тестов", name: "Иван", middlename: "", date_of_birth: "2015-03-04" }],
+    requests: [],
+  };
+
+  it("контакты сохраняются сразу, ошибка в данных ребёнка — на проверку", async () => {
+    const { impl, calls } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /me/data/": () => ({ status: 200, body: data }),
+      "PATCH /me/contacts/": () => ({ status: 200, body: { ...data, self: { ...data.self, phone: "+79000000009" } } }),
+      "POST /me/changes/": () => ({
+        status: 200,
+        body: {
+          ...data,
+          requests: [
+            {
+              id: 1, athlete_id: 7, comment: "", status: "pending", reject_reason: "", created_at: "2026-12-19T10:00:00Z",
+              changes: [{ field: "date_of_birth", label: "Дата рождения", old: "2015-03-04", new: "2015-04-05" }],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(new CabinetApi(() => "init", impl), "/profile");
+    const section = await screen.findByTestId("my-data");
+    fireEvent.click(within(section).getByRole("button", { name: "Изменить контакты" }));
+    fireEvent.change(within(section).getByLabelText("Телефон"), { target: { value: "8 900 000-00-09" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Сохранить" }));
+    expect(await within(section).findByText("Контакты сохранены")).toBeInTheDocument();
+    expect(within(section).getByText("+79000000009")).toBeInTheDocument();
+    const patch = calls.find((c) => c.init?.method === "PATCH")!;
+    expect(JSON.parse(String(patch.init!.body))).toEqual({ phone: "8 900 000-00-09", email: "" });
+
+    const child = within(section).getByTestId("child-7");
+    fireEvent.click(within(child).getByRole("button", { name: "Сообщить об ошибке" }));
+    fireEvent.change(within(child).getByLabelText("Дата рождения"), { target: { value: "2015-04-05" } });
+    fireEvent.click(within(child).getByRole("button", { name: "Отправить на проверку" }));
+    expect(await within(section).findByText("Отправлено на проверку")).toBeInTheDocument();
+    expect(within(section).getByText(/Дата рождения: на проверке/)).toBeInTheDocument();
+    const post = calls.find((c) => c.url.endsWith("/me/changes/"))!;
+    expect(JSON.parse(String(post.init!.body))).toMatchObject({ athlete_id: 7, date_of_birth: "2015-04-05" });
+  });
+});
+
+describe("Кабинет: пригласить представителя (BL-68)", () => {
+  it("ФИО и роль → ссылка и «Поделиться», отмена приглашения", async () => {
+    const detail = { ...card, date_of_birth: null, gender: "", coaches: [], rank: "", first_season: "", club: "", former_clubs: [], representatives: ["мама"], photo_url: "" };
+    const empty = { with_access: ["мама"], invitations: [], relations: [{ value: "grandmother", label: "Бабушка" }], limit_left: 5 };
+    const invited = {
+      ...empty,
+      invitations: [{ id: 3, name: "Вера Бабушкина", relation: "бабушка", state: "open", expires_at: "2026-12-26T10:00:00Z" }],
+      limit_left: 4,
+    };
+    let current: unknown = empty;
+    const { impl, calls } = fakeFetch({
+      "POST /session/": () => ({ status: 200, body: { token: "t", expires_in: 1800, state: "ready" } }),
+      "GET /me/": () => ({ status: 200, body: ready }),
+      "GET /athletes/7/": () => ({ status: 200, body: detail }),
+      "GET /athletes/7/trainings/": () => ({ status: 200, body: [] }),
+      "GET /athletes/7/invites/": () => ({ status: 200, body: current }),
+      "POST /athletes/7/invites/": () => {
+        current = invited;
+        return {
+          status: 200,
+          body: { id: 3, link: "https://t.me/synthetic_bot?start=inv_x", share_url: "https://t.me/share/url?url=x", expires_at: "2026-12-26T10:00:00Z" },
+        };
+      },
+      "POST /athletes/7/invites/3/cancel/": () => ({ status: 200, body: { ...invited, invitations: [{ ...invited.invitations[0], state: "revoked" }] } }),
+    });
+    const openTelegramLink = vi.fn();
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: "init", openTelegramLink, themeParams: {} } };
+    renderApp(new CabinetApi(() => "init", impl), "/athlete/7");
+    fireEvent.click(await screen.findByRole("button", { name: "Пригласить представителя" }));
+    const section = await screen.findByTestId("invite");
+    expect(within(section).getByText("Доступ есть: мама")).toBeInTheDocument();
+    fireEvent.change(within(section).getByLabelText("Фамилия"), { target: { value: "Бабушкина" } });
+    fireEvent.change(within(section).getByLabelText("Имя"), { target: { value: "Вера" } });
+    fireEvent.change(within(section).getByLabelText("Кем приходится спортсмену"), { target: { value: "grandmother" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Получить ссылку" }));
+    expect(await within(section).findByDisplayValue("https://t.me/synthetic_bot?start=inv_x")).toBeInTheDocument();
+    const post = calls.find((c) => c.init?.method === "POST" && c.url.endsWith("/invites/"))!;
+    expect(JSON.parse(String(post.init!.body))).toEqual({ surname: "Бабушкина", name: "Вера", middlename: "", relation: "grandmother" });
+    fireEvent.click(within(section).getByRole("button", { name: "Поделиться в Telegram" }));
+    expect(openTelegramLink).toHaveBeenCalledWith("https://t.me/share/url?url=x");
+    fireEvent.click(await within(section).findByRole("button", { name: "Отменить приглашение: Вера Бабушкина" }));
+    expect(await within(section).findByText("отменено")).toBeInTheDocument();
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
   });
 });

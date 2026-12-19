@@ -116,6 +116,40 @@ def _is_active(user) -> bool:
     return bool(user.is_approved)
 
 
+def person_statuses(person_ids, organization) -> dict[int, tuple[str, list, RepresentativeInvitation | None, object]]:
+    """Статус доступа людей: (статус, учётные записи, последнее приглашение, заявка). Для «Доступа» и карточки."""
+    person_ids = set(person_ids)
+    users = _person_users(person_ids, organization)
+    now = timezone.now()
+    invitations: dict[int, RepresentativeInvitation] = {}
+    for inv in RepresentativeInvitation.objects.filter(person_id__in=person_ids, accepted_at=None, revoked_at=None):
+        invitations.setdefault(inv.person_id, inv)  # ordering -created_at: первая — последняя
+    requests = {
+        link.suggested_person_id: link
+        for link in UserPersonLink.objects.filter(
+            suggested_person_id__in=person_ids, status=UserPersonLinkStatus.PENDING
+        ).select_related("user")
+    }
+    out = {}
+    for person_id in person_ids:
+        linked = users.get(person_id, [])
+        invitation = invitations.get(person_id)
+        if any(_is_active(u) for u in linked):
+            st = STATUS_ACTIVE
+        elif invitation is not None and invitation.expires_at > now:
+            st = STATUS_INVITED
+        elif person_id in requests:
+            st = STATUS_REQUEST
+        elif invitation is not None:
+            st = STATUS_EXPIRED
+        elif linked:
+            st = STATUS_CLOSED
+        else:
+            st = STATUS_NONE
+        out[person_id] = (st, linked, invitation, requests.get(person_id))
+    return out
+
+
 def build_rows(organization, *, q: str = "", status: str = "") -> list[FamilyRow]:
     families = (
         Family.objects.filter(status=Family.STATUS_ACTIVE)
@@ -143,36 +177,13 @@ def build_rows(organization, *, q: str = "", status: str = "") -> list[FamilyRow
         ).distinct()
     families = list(families)
     person_ids = {m.person_id for f in families for m in f.representative_members}
-    users = _person_users(person_ids, organization)
-    now = timezone.now()
-    invitations: dict[int, RepresentativeInvitation] = {}
-    for inv in RepresentativeInvitation.objects.filter(person_id__in=person_ids, accepted_at=None, revoked_at=None):
-        invitations.setdefault(inv.person_id, inv)  # ordering -created_at: первая — последняя
-    requests = {
-        link.suggested_person_id: link
-        for link in UserPersonLink.objects.filter(
-            suggested_person_id__in=person_ids, status=UserPersonLinkStatus.PENDING
-        ).select_related("user")
-    }
+    statuses = person_statuses(person_ids, organization)
     rows = []
     for family in families:
         reps = []
         for member in family.representative_members:
-            linked = users.get(member.person_id, [])
-            invitation = invitations.get(member.person_id)
-            if any(_is_active(u) for u in linked):
-                st = STATUS_ACTIVE
-            elif invitation is not None and invitation.expires_at > now:
-                st = STATUS_INVITED
-            elif member.person_id in requests:
-                st = STATUS_REQUEST
-            elif invitation is not None:
-                st = STATUS_EXPIRED
-            elif linked:
-                st = STATUS_CLOSED
-            else:
-                st = STATUS_NONE
-            reps.append(Representative(member, st, linked, invitation, requests.get(member.person_id)))
+            st, linked, invitation, request = statuses[member.person_id]
+            reps.append(Representative(member, st, linked, invitation, request))
         if status and not any(r.status == status for r in reps):
             continue
         athletes = [p.athlete for p in family.profiles]

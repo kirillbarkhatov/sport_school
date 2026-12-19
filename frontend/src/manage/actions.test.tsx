@@ -24,6 +24,10 @@ const options = {
     { value: "birth_certificate", label: "Свидетельство", dated: false },
     { value: "oms", label: "Полис ОМС", dated: false },
   ],
+  relations: [
+    { value: "mother", label: "Мама" },
+    { value: "father", label: "Папа" },
+  ],
   max_document_mb: 20,
 };
 
@@ -122,15 +126,168 @@ describe("кабинет менеджера: действия", () => {
     expect((form.get("file") as File).name).toBe("oms.pdf");
   });
 
-  it("открыть документ — ссылка выдаётся по запросу", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue({ opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window);
-    const calls = setup({ "POST /documents/1/link/": () => ({ url: "/api/manage/v1/documents/file/tok/", expires_in: 300 }) });
+  it("открыть документ — ссылка выдаётся по запросу, файл — в окне (BL-63)", async () => {
+    const calls = setup({
+      "POST /documents/1/link/": () => ({
+        url: "https://storage.example/med.pdf",
+        expires_in: 300,
+        content_type: "application/pdf",
+        file_name: "med.pdf",
+        direct: true,
+        fallback_url: "/api/manage/v1/documents/file/tok/",
+      }),
+    });
     fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
     fireEvent.click(await within(await drawer()).findByRole("button", { name: "Медицинская справка: открыть" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/link/"))).toBe(true));
-    const win = open.mock.results[0]!.value as { location: { href: string } };
-    await waitFor(() => expect(win.location.href).toBe("/api/manage/v1/documents/file/tok/"));
-    open.mockRestore();
+    const frame = await screen.findByTitle("med.pdf");
+    expect(frame).toHaveAttribute("src", "https://storage.example/med.pdf");
+    expect(screen.getByRole("link", { name: "Скачать" })).toHaveAttribute("href", "https://storage.example/med.pdf");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTitle("med.pdf")).toBeNull());
+    expect(await drawer()).toBeInTheDocument(); // Esc закрыл только просмотр
+  });
+
+  it("«Сделать действующим» у прежней версии и отмена (BL-62)", async () => {
+    const doc = (id: number, extra: Partial<AthleteCard["documents"][number]>) => ({
+      id,
+      type: "oms",
+      label: "Полис ОМС",
+      is_actual: false,
+      status: "history",
+      text: "в истории",
+      valid_until: null,
+      issued_at: null,
+      has_file: true,
+      file_name: `oms-${id}.pdf`,
+      paper_original: false,
+      comment: "",
+      created_at: "2026-01-0" + id + "T10:00:00Z",
+      ...extra,
+    });
+    const withDocs: AthleteCard = {
+      ...card,
+      documents: [
+        doc(1, { is_actual: true, status: "ok", text: "есть" }),
+        doc(2, {}),
+        doc(3, { type: "other", label: "Прочее" }),
+        doc(4, { type: "insurance", label: "Страховка", valid_until: "2020-01-01" }),
+      ],
+    };
+    const calls = setup({
+      "GET /athletes/1/": () => withDocs,
+      "POST /documents/2/make-current/": () => ({ card: withDocs, previous_id: 1 }),
+      "POST /documents/1/make-current/": () => ({ card: withDocs, previous_id: 2 }),
+    });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const buttons = await within(await drawer()).findAllByRole("button", { name: /сделать действующим/ });
+    expect(buttons).toHaveLength(1); // ни у «Прочего», ни у истёкшей страховки
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByText("Документ сделан действующим")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/make-current/"))).toBe(true));
+  });
+
+  it("«Дать доступ»: ID → представитель семьи → доступ; ник → подтверждение кандидата (BL-66)", async () => {
+    const granted = { ...card, representatives: [{ ...card.representatives[0]!, status: "active", status_label: "есть доступ" }] };
+    const calls = setup({
+      "GET /athletes/1/access/resolve/?q=123456": () => ({ kind: "id", tg_id: 123456, candidates: [] }),
+      "GET /athletes/1/access/resolve/?q=%40nick": () => ({
+        kind: "username",
+        tg_id: null,
+        candidates: [{ tg_id: 777, name: "Кандидат", username: "nick", source: "chat", has_account: false }],
+      }),
+      "POST /athletes/1/access/": (body) =>
+        (body as { tg_id: number }).tg_id === 777
+          ? { status: "invited", link: "https://t.me/bot?start=inv_x", qr: "", card }
+          : { status: "granted", link: "", qr: "", card: granted },
+    });
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Родитель Тест: дать доступ" }));
+    let dialog = await screen.findByRole("dialog", { name: "Дать доступ" });
+    fireEvent.change(within(dialog).getByLabelText(/ссылка, @ник или ID/), { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    expect(await within(dialog).findByText(/будет приглашение/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Дать доступ" }));
+    expect(await screen.findByText("Доступ выдан")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/access/"))!.body).toEqual({ tg_id: 123456, person_id: 11 });
+    expect(within(await drawer()).getByText("есть доступ")).toBeInTheDocument();
+
+    // ник: без подтверждения кнопка недоступна
+    fireEvent.click(within(await drawer()).getByRole("button", { name: "Дать доступ…" }));
+    dialog = await screen.findByRole("dialog", { name: "Дать доступ" });
+    fireEvent.change(within(dialog).getByLabelText(/ссылка, @ник или ID/), { target: { value: "@nick" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    const radio = await within(dialog).findByRole("radio");
+    expect(within(dialog).getByRole("button", { name: "Дать доступ" })).toBeDisabled();
+    fireEvent.click(radio);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Дать доступ" }));
+    expect(await screen.findByDisplayValue("https://t.me/bot?start=inv_x")).toBeInTheDocument();
+  });
+
+  it("перетаскивание файла на строку документа — загрузка этим типом (BL-65)", async () => {
+    const calls = setup({ "POST /athletes/1/documents/": () => card });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const row = (await drawer()).querySelector('[data-doc-type="oms"]')!;
+    const file = new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" });
+    fireEvent.dragOver(row, { dataTransfer: { types: ["Files"], files: [file] } });
+    fireEvent.drop(row, { dataTransfer: { types: ["Files"], files: [file] } });
+    expect(await screen.findByText("Загружено: scan.pdf")).toBeInTheDocument();
+    const form = calls.find((c) => c.url.endsWith("/documents/"))!.body as FormData;
+    expect(form.get("doc_type")).toBe("oms");
+  });
+
+  it("несколько файлов кнопкой — очередь с типом по имени и результатом по каждому (BL-65)", async () => {
+    let n = 0;
+    const calls = setup({
+      "POST /athletes/1/documents/": () => (++n === 2 ? { status: 400, detail: "Файл слишком большой" } : card),
+    });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const files = [
+      new File(["%PDF-1.4"], "Справка 2026.pdf", { type: "application/pdf" }),
+      new File(["jpg"], "scan.jpg", { type: "image/jpeg" }),
+    ];
+    fireEvent.change(within(await drawer()).getByLabelText("Файлы для загрузки"), { target: { files } });
+    const queue = await screen.findByRole("region", { name: "Очередь загрузки" });
+    const run = within(queue).getByRole("button", { name: "Загрузить (2)" });
+    expect(run).toBeDisabled(); // у второго файла тип не угадан
+    fireEvent.click(within(queue).getByRole("combobox", { name: "Тип документа: scan.jpg" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Тип документа: scan.jpg" })).getByText("Страховка"));
+    fireEvent.click(within(queue).getByRole("button", { name: "Загрузить (2)" }));
+    await waitFor(() => expect(within(queue).getByText("Файл слишком большой")).toBeInTheDocument());
+    expect(within(queue).getByText("загружен")).toBeInTheDocument();
+    const types = calls.filter((c) => c.url.endsWith("/documents/")).map((c) => (c.body as FormData).get("doc_type"));
+    expect(types).toEqual(["medical_certificate", "insurance"]);
+  });
+
+  it("«Файлы без спортсмена» в карточке: подсказка сверху, привязка кнопкой и перетаскиванием (BL-65)", async () => {
+    const files = {
+      total: 2,
+      items: [
+        { id: 4, name: "other.pdf", size: 1, mime_type: "application/pdf", created_at: "2026-12-01T10:00:00Z", hint: null },
+        {
+          id: 5, name: "Альфова полис.pdf", size: 1, mime_type: "application/pdf", created_at: "2026-12-02T10:00:00Z",
+          hint: { athlete_id: 1, athlete: "Альфова Синтетик", doc_type: "oms" },
+        },
+      ],
+    };
+    const calls = setup({ "GET /files/": () => files, "POST /files/5/bind/": () => card, "POST /files/4/bind/": () => card });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    const panel = await screen.findByRole("region", { name: "Файлы без спортсмена" });
+    const names = Array.from(panel.querySelectorAll(".doc .t")).map((e) => e.textContent ?? "");
+    expect(names[0]).toMatch(/^Альфова полис\.pdf/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Альфова полис.pdf: привязать" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Привязать" }));
+    expect(await screen.findByText("Файл привязан")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/files/5/bind/"))!.body).toEqual({ athlete_id: 1, doc_type: "oms" });
+    await waitFor(() => expect(within(panel).queryByText("Альфова полис.pdf")).toBeNull());
+
+    const row = (await drawer()).querySelector('[data-doc-type="insurance"]')!;
+    const dataTransfer = { types: ["application/x-manage-unbound"], getData: () => "4", files: [] };
+    fireEvent.dragOver(row, { dataTransfer });
+    fireEvent.drop(row, { dataTransfer });
+    await waitFor(() =>
+      expect(calls.find((c) => c.url.endsWith("/files/4/bind/"))?.body).toEqual({ athlete_id: 1, doc_type: "insurance" }),
+    );
   });
 
   it("ошибка сервера показывается в окне", async () => {
@@ -152,12 +309,21 @@ describe("кабинет менеджера: действия", () => {
     await api.leave(1);
   });
 
-  it("новый спортсмен: подсказка похожих карточек", async () => {
-    const calls: string[] = [];
-    const fetchImpl = vi.fn(async (url: string) => {
-      calls.push(url);
-      const data = url.includes("/similar/")
-        ? [{ id: 9, name: "Альфова Синтетик", date_of_birth: "2014-02-03", club: "Тестовый клуб", is_member: true, same_birth: true }]
+  it("новый спортсмен: поиск в базе и карточка со спортсменом федерации", async () => {
+    const calls: { url: string; body?: string }[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body as string | undefined });
+      const data = url.includes("/athletes/search/")
+        ? {
+            cards: [{ id: 9, name: "Альфова Синтетик", date_of_birth: "2014-02-03", club: "Тестовый клуб", status: "former", same_birth: true }],
+            federation: [
+              {
+                id: 77, source: "Тестовая федерация", full_name: "Альфова Синтетика", birth_year: 2014, gender: "female",
+                team: "Команда", region: "Регион", profile_url: "", starts: 3, last_start: "2026-02-01", linked_athlete_ids: [],
+              },
+            ],
+            live: [],
+          }
         : url.includes("/me/")
           ? me
           : url.includes("/options/")
@@ -173,7 +339,14 @@ describe("кабинет менеджера: действия", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Добавить спортсмена" }));
     const dialog = await screen.findByRole("dialog", { name: "Новый спортсмен" });
     fireEvent.change(within(dialog).getByLabelText("Фамилия"), { target: { value: "Альфова" } });
-    expect(await within(dialog).findByText(/та же дата рождения/, {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(calls.some((u) => u.includes("/athletes/similar/?surname="))).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    const region = await within(dialog).findByRole("region", { name: "Найдено в базе" });
+    expect(within(region).getByText(/та же дата рождения/)).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: "Вернуть в состав" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("/athletes/search/?surname="))).toBe(true);
+    fireEvent.click(within(region).getByRole("button", { name: "Создать карточку" }));
+    const form = await screen.findByRole("dialog", { name: "Новый спортсмен" });
+    expect(within(form).getByLabelText("Фамилия")).toHaveValue("Альфова");
+    expect(within(form).getByRole("radio", { name: "Женский" })).toHaveAttribute("aria-checked", "true");
   });
 });

@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AthleteCard, AthleteWrite } from "./api";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { AthleteForm, DocumentDialog, MergeDialog, PeriodDialog, type DocTarget } from "./Dialogs";
-import { errorText, openSigned } from "./hooks";
+import { errorText } from "./hooks";
+import { useViewer } from "./viewer";
 import { Icon } from "../shared/icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
+import { AccessDialog } from "./AccessDialog";
+import { UnboundPanel, UploadQueue } from "./DropUpload";
+import { queueItems, type QueueItem, uploadQueue, useDropTarget } from "./drop";
+import { cached, remember } from "./cache";
+import type { UnboundList } from "./api";
 
 type Dialog =
   | { kind: "edit" }
   | { kind: "photo" }
+  | { kind: "access"; personId?: number }
   | { kind: "merge" }
   | { kind: "leave" }
   | { kind: "document"; target: DocTarget }
@@ -40,6 +47,10 @@ export function AthleteDrawer({
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>(documentsFirst ? "documents" : "main");
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [queue, setQueue] = useState<QueueItem[] | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [bound, setBound] = useState<Set<number>>(() => new Set());
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api
@@ -91,7 +102,84 @@ export function AthleteDrawer({
     }
   };
 
-  const openDocument = (linkId: number) => openSigned(() => api.documentLink(linkId), toast);
+  const [viewer, openViewer] = useViewer();
+  /** BL-63: файл открывается в окне; листаются все версии этого типа с файлом — действующая первой. */
+  const openDocument = (linkId: number) => {
+    if (!card) return;
+    const type = card.documents.find((d) => d.id === linkId)?.type;
+    const versions = card.documents
+      .filter((d) => d.has_file && (type ? d.type === type : d.id === linkId))
+      .sort((a, b) => Number(b.is_actual) - Number(a.is_actual));
+    const list = versions.length ? versions : [{ id: linkId, label: "Документ", is_actual: true, created_at: "" }];
+    openViewer(
+      list.map((d) => ({
+        key: d.id,
+        label: `${d.label}${d.is_actual ? "" : d.created_at ? ` · от ${formatDate(d.created_at)}` : ""}`,
+        load: () => api.documentLink(d.id),
+      })),
+      Math.max(list.findIndex((d) => d.id === linkId), 0),
+    );
+  };
+
+  /** BL-62: прежняя версия становится действующей; «Отменить» возвращает прежний действующий. */
+  const makeCurrent = async (linkId: number) => {
+    try {
+      const result = await api.makeDocumentCurrent(linkId);
+      const previous = result.previous_id;
+      changed(result.card, "Документ сделан действующим", previous ? () => api.makeDocumentCurrent(previous) : undefined);
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+
+  /** BL-65: файлы с диска — в очередь; один файл на строку документа загружается сразу этим типом. */
+  const runQueue = async (items: QueueItem[]) => {
+    if (!card) return;
+    setUploading(true);
+    let list = items;
+    await uploadQueue(
+      api,
+      card.id,
+      items,
+      (key, patch) => {
+        list = list.map((i) => (i.key === key ? { ...i, ...patch } : i));
+        setQueue(list);
+      },
+      (next, text) => {
+        setCard(next);
+        onChanged?.();
+        toast(text);
+      },
+    );
+    setUploading(false);
+  };
+
+  const enqueue = (files: File[], type?: string) => {
+    if (!files.length) return;
+    setTab("documents");
+    const items = [...(queue?.filter((i) => i.state !== "done") ?? []), ...queueItems(files, type)];
+    setQueue(items);
+    // Один файл на строку документа — загрузка сразу этим типом.
+    if (files.length === 1 && type && !uploading && items.length === 1) void runQueue(items);
+  };
+
+  /** BL-65: файл из «Файлов без спортсмена» — привязка к карточке (перетаскиванием на строку или кнопкой). */
+  const bindUnbound = async (fileId: number, docType: string) => {
+    if (!card || !docType) return false;
+    try {
+      const next = await api.bindFile(fileId, { athlete_id: card.id, doc_type: docType });
+      setBound((b) => new Set(b).add(fileId));
+      const list = cached<UnboundList>(api, "files");
+      if (list) remember(api, "files", { total: list.total - 1, items: list.items.filter((i) => i.id !== fileId) });
+      changed(next, "Файл привязан");
+      return true;
+    } catch (e) {
+      toast(errorText(e));
+      return false;
+    }
+  };
+
+  const [tabOver, tabDrop] = useDropTarget({ onFiles: (files) => enqueue(files) });
 
   const deletePeriod = async (periodId: number) => {
     if (!card) return;
@@ -160,14 +248,38 @@ export function AthleteDrawer({
               ))}
             </div>
             <div className="db">
-              {tab === "main" && <MainTab card={card} />}
+              {tab === "main" && (
+                <MainTab card={card} editable={editable} onGiveAccess={(personId) => setDialog({ kind: "access", personId })} />
+              )}
               {tab === "documents" && (
-                <DocumentsTab
-                  card={card}
-                  editable={editable}
-                  onOpenFile={openDocument}
-                  onDialog={(target) => setDialog({ kind: "document", target })}
-                />
+                <div className={`dropzone${tabOver ? " over" : ""}`} {...(editable ? tabDrop : {})}>
+                  {queue && (
+                    <UploadQueue
+                      items={queue}
+                      running={uploading}
+                      onChange={setQueue}
+                      onRun={() => void runQueue(queue)}
+                      onClose={() => setQueue(null)}
+                    />
+                  )}
+                  <DocumentsTab
+                    card={card}
+                    editable={editable}
+                    onOpenFile={openDocument}
+                    onMakeCurrent={makeCurrent}
+                    onDialog={(target) => setDialog({ kind: "document", target })}
+                    onDropFiles={enqueue}
+                    onDropUnbound={(fileId, type) => void bindUnbound(fileId, type)}
+                  />
+                  {editable && (
+                    <UnboundPanel
+                      card={card}
+                      hidden={bound}
+                      onBind={bindUnbound}
+                      onOpen={(f) => openViewer([{ key: f.id, label: f.name, load: () => api.fileLink(f.id) }])}
+                    />
+                  )}
+                </div>
               )}
               {tab === "clubs" && (
                 <ClubsTab
@@ -222,10 +334,28 @@ export function AthleteDrawer({
                   </>
                 )}
                 {tab === "documents" && (
-                  <button type="button" className="btn sm" onClick={() => setDialog({ kind: "document", target: { type: "", mode: "upload" } })}>
-                    <Icon name="plus" />
-                    Другой документ
-                  </button>
+                  <>
+                    <button type="button" className="btn sm" onClick={() => setDialog({ kind: "document", target: { type: "", mode: "upload" } })}>
+                      <Icon name="plus" />
+                      Другой документ
+                    </button>
+                    <button type="button" className="btn sm" onClick={() => fileInput.current?.click()}>
+                      <Icon name="up" />
+                      Загрузить файлы…
+                    </button>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      multiple
+                      aria-label="Файлы для загрузки"
+                      accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic"
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        enqueue(Array.from(e.target.files ?? []));
+                        e.target.value = "";
+                      }}
+                    />
+                  </>
                 )}
                 {tab === "clubs" && (
                   <button type="button" className="btn sm" onClick={() => setDialog({ kind: "period" })}>
@@ -248,6 +378,17 @@ export function AthleteDrawer({
               "Карточка сохранена",
               before && Object.keys(before).length ? () => api.updateAthlete(card.id, before as Partial<AthleteWrite>) : undefined,
             )
+          }
+        />
+      )}
+      {viewer}
+      {card && dialog?.kind === "access" && (
+        <AccessDialog
+          card={card}
+          personId={dialog.personId}
+          onClose={() => setDialog(null)}
+          onDone={(result) =>
+            changed(result.card, result.status === "invited" ? "Приглашение создано" : result.status === "already" ? "Доступ уже был" : "Доступ выдан")
           }
         />
       )}
@@ -310,7 +451,9 @@ function LeaveConfirm({ card, onClose, onConfirm }: { card: AthleteCard; onClose
   );
 }
 
-function MainTab({ card }: { card: AthleteCard }) {
+const REP_CLASS: Record<string, string> = { active: "ok", invited: "warn", request: "warn", expired: "bad", closed: "bad" };
+
+function MainTab({ card, editable, onGiveAccess }: { card: AthleteCard; editable: boolean; onGiveAccess: (personId?: number) => void }) {
   return (
     <div className="kv">
       <span>Дата рождения</span>
@@ -333,14 +476,44 @@ function MainTab({ card }: { card: AthleteCard }) {
           <span>{card.former_clubs.join(", ")}</span>
         </>
       )}
+      {card.external.length > 0 && (
+        <>
+          <span>В федерациях</span>
+          <span>
+            {card.external.map((e) => (
+              <span key={e.id} style={{ display: "block" }}>
+                {/^https?:\/\//.test(e.profile_url) ? (
+                  <a href={e.profile_url} target="_blank" rel="noreferrer noopener">
+                    {e.full_name}
+                  </a>
+                ) : (
+                  e.full_name
+                )}
+                <span className="muted"> · {e.source}{e.birth_year ? `, ${e.birth_year}` : ""}</span>
+              </span>
+            ))}
+          </span>
+        </>
+      )}
       <span>Представители</span>
       <span>
         {card.representatives.length === 0 && "—"}
         {card.representatives.map((r) => (
-          <span key={r.name} style={{ display: "block" }}>
-            {r.name} <span className="muted">· {r.relation}{r.has_telegram ? " · Telegram" : ""}</span>
+          <span key={r.person_id} style={{ display: "block" }}>
+            {r.name} <span className="muted">· {r.relation}</span>{" "}
+            <span className={`pill ${REP_CLASS[r.status] ?? "none"}`}>{r.status_label}</span>
+            {editable && r.status !== "active" && (
+              <button type="button" className="btn sm" style={{ marginLeft: 6 }} aria-label={`${r.name}: дать доступ`} onClick={() => onGiveAccess(r.person_id)}>
+                Дать доступ
+              </button>
+            )}
           </span>
         ))}
+        {editable && (
+          <button type="button" className="btn sm" style={{ marginTop: 4 }} onClick={() => onGiveAccess()}>
+            Дать доступ…
+          </button>
+        )}
       </span>
     </div>
   );
@@ -350,17 +523,26 @@ function DocumentsTab({
   card,
   editable,
   onOpenFile,
+  onMakeCurrent,
   onDialog,
+  onDropFiles,
+  onDropUnbound,
 }: {
   card: AthleteCard;
   editable: boolean;
   onOpenFile: (linkId: number) => void;
+  onMakeCurrent: (linkId: number) => void;
   onDialog: (target: DocTarget) => void;
+  onDropFiles: (files: File[], type: string) => void;
+  onDropUnbound: (fileId: number, type: string) => void;
 }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const canMakeCurrent = (d: AthleteCard["documents"][number]) =>
+    !d.is_actual && d.type !== "other" && !(d.valid_until && d.valid_until < today);
   return (
     <>
       {card.season_documents.map((d) => (
-        <div className="doc" key={d.type}>
+        <DocRow key={d.type} type={d.type} enabled={editable} onFiles={onDropFiles} onUnbound={onDropUnbound}>
           <Icon name={d.has_file ? "file" : "noclip"} />
           <div className="t">
             <b>{d.label}</b>
@@ -391,7 +573,7 @@ function DocumentsTab({
               </button>
             )}
           </div>
-        </div>
+        </DocRow>
       ))}
       {card.documents.some((d) => !d.is_actual || !card.season_documents.some((s) => s.type === d.type)) && (
         <>
@@ -409,16 +591,50 @@ function DocumentsTab({
                     {d.comment ? ` · ${d.comment}` : ""}
                   </small>
                 </div>
-                {d.has_file && (
-                  <button type="button" className="ib" aria-label={`${d.label}: открыть файл от ${formatDate(d.created_at)}`} onClick={() => onOpenFile(d.id)}>
-                    <Icon name="eye" />
-                  </button>
-                )}
+                <div className="row-acts">
+                  {d.has_file && (
+                    <button type="button" className="ib" aria-label={`${d.label}: открыть файл от ${formatDate(d.created_at)}`} onClick={() => onOpenFile(d.id)}>
+                      <Icon name="eye" />
+                    </button>
+                  )}
+                  {editable && canMakeCurrent(d) && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      aria-label={`${d.label} от ${formatDate(d.created_at)}: сделать действующим`}
+                      onClick={() => onMakeCurrent(d.id)}
+                    >
+                      Сделать действующим
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
         </>
       )}
     </>
+  );
+}
+
+/** Строка документа — цель перетаскивания: файл с диска загружается этим типом, файл из панели — привязывается. */
+function DocRow({
+  type,
+  enabled,
+  onFiles,
+  onUnbound,
+  children,
+}: {
+  type: string;
+  enabled: boolean;
+  onFiles: (files: File[], type: string) => void;
+  onUnbound: (fileId: number, type: string) => void;
+  children: React.ReactNode;
+}) {
+  const [over, props] = useDropTarget({ onFiles: (files) => onFiles(files, type), onUnbound: (id) => onUnbound(id, type) });
+  return (
+    <div className={`doc${over ? " over" : ""}`} data-doc-type={type} {...(enabled ? props : {})}>
+      {children}
+    </div>
   );
 }
 

@@ -1,12 +1,14 @@
 # Выкат в dev. Запускается только на push в dev (слияние PR), на PR не запускается: тесты перед PR — локально в Docker.
 #
-# Три режима, выбираются меткой в теме merge-коммита (gh pr merge N --merge --subject "[fix] Merge PR #N: …"):
+# Четыре режима; три выбираются меткой в теме merge-коммита (gh pr merge N --merge --subject "[fix] Merge PR #N: …"):
 #   full  (без метки) — пакетный выкат: весь pytest, фронтенд, деплой с миграциями. Для пачки задач бэклога и
 #                       любых миграций.
 #   quick ([quick])   — быстрый выкат: весь pytest, фронтенд — если менялся, деплой без миграций.
 #   fix   ([fix])     — исправление: ruff и pytest по затронутым приложениям + проверки доступа, деплой без миграций.
-# Миграции, зависимости, Dockerfile, compose, скрипт деплоя или этот каталог в диффе — всегда full, что бы ни стояло
-# в метке. Деплой без миграций на сервере ещё раз проверяет `migrate --check` и падает, если миграции не применены.
+#   none  (сам)       — меняются только .github/, docs/, *.md и тесты: actionlint и pytest, деплоя нет (BL-61).
+# Миграции, зависимости, Dockerfile, compose, скрипт деплоя или настройки в диффе — всегда full, что бы ни стояло
+# в метке. Деплой без миграций на сервере ещё раз проверяет `migrate --check` и падает, если миграции не применены;
+# полный выкат применяет миграции, только если `migrate --check` их нашёл (scripts/deploy_dev.sh).
 name: Django CI/CD
 run-name: ${{ github.event.head_commit.message }}
 
@@ -24,6 +26,7 @@ jobs:
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       frontend: ${{ steps.plan.outputs.frontend }}
+      actionlint: ${{ steps.plan.outputs.actionlint }}
       targets: ${{ steps.plan.outputs.targets }}
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +36,16 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: python3 scripts/ci_plan.py >> "$GITHUB_OUTPUT"
+
+  actionlint:
+    needs: plan
+    if: needs.plan.outputs.actionlint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -no-color
 
   # --- full: пакетный выкат -------------------------------------------------------------------------------------
   test:

@@ -70,6 +70,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/athletes/{athlete_id}/access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description «Дать доступ» представителю по подтверждённому Telegram ID (BL-66). */
+        post: operations["athlete_give_access"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/access/resolve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66). Ничего не меняет. */
+        get: operations["athlete_access_resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/{athlete_id}/documents/": {
         parameters: {
             query?: never;
@@ -190,6 +224,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/athletes/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Добавить спортсмена» → «Найдено в базе»: карточки, федерации, трансляции (BL-64). */
+        get: operations["search_athletes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/similar/": {
         parameters: {
             query?: never;
@@ -200,6 +251,57 @@ export interface paths {
         get: operations["similar_athletes"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Изменения данных» (BL-67): исправления из Кабинета на проверку. */
+        get: operations["data_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/changes/{id}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["data_change_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/changes/{id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["data_change_reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -266,6 +368,23 @@ export interface paths {
         put?: never;
         /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
         post: operations["document_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/documents/{link_id}/make-current/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["make_document_current"];
         delete?: never;
         options?: never;
         head?: never;
@@ -609,6 +728,8 @@ export interface components {
             former_clubs: string[];
             photo_url: string;
             representatives: components["schemas"]["Representative"][];
+            /** @description Связанные спортсмены федераций (BL-64) */
+            external: components["schemas"]["ExternalLink"][];
             season_documents: components["schemas"]["DocCell"][];
             documents: components["schemas"]["AthleteDocument"][];
             periods: components["schemas"]["Period"][];
@@ -636,6 +757,11 @@ export interface components {
         AthleteIdsRequest: {
             athlete_ids: number[];
         };
+        AthleteSearch: {
+            cards: components["schemas"]["FoundCard"][];
+            federation: components["schemas"]["FoundFederation"][];
+            live: components["schemas"]["FoundLive"][];
+        };
         AthleteState: {
             surname?: string;
             name?: string;
@@ -662,6 +788,8 @@ export interface components {
             rank?: string;
             first_season?: string;
             group_ids?: number[];
+            /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
+            external_athlete_id?: number | null;
         };
         Attendance: {
             athlete_id: number;
@@ -717,6 +845,42 @@ export interface components {
         Count: {
             count: number;
         };
+        DataChangeField: {
+            field: string;
+            label: string;
+            old: string;
+            new: string;
+        };
+        DataChangeItem: {
+            id: number;
+            athlete_id: number | null;
+            person_id: number;
+            /** @description Чьи сведения — ФИО сейчас */
+            person: string;
+            /** @description представитель или спортсмен */
+            subject: string;
+            changes: components["schemas"]["DataChangeField"][];
+            comment: string;
+            status: components["schemas"]["DataChangeItemStatusEnum"];
+            reject_reason: string;
+            submitted_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+        };
+        /**
+         * @description * `pending` - pending
+         *     * `accepted` - accepted
+         *     * `rejected` - rejected
+         * @enum {string}
+         */
+        DataChangeItemStatusEnum: "pending" | "accepted" | "rejected";
+        DataChanges: {
+            pending: components["schemas"]["DataChangeItem"][];
+            decided: components["schemas"]["DataChangeItem"][];
+            reasons: string[];
+        };
         DocCell: {
             type: string;
             label: string;
@@ -757,6 +921,13 @@ export interface components {
         DocumentLink: {
             url: string;
             expires_in: number;
+            /** @description Тип для просмотра: PDF, картинка или application/octet-stream */
+            content_type: string;
+            file_name: string;
+            /** @description Ссылка прямо на хранилище (S3), без сервера */
+            direct: boolean;
+            /** @description Та же ссылка через сервер (для pdf.js без CORS у хранилища) */
+            fallback_url: string;
         };
         DocumentUpdate: {
             /** Format: date */
@@ -800,6 +971,13 @@ export interface components {
             entries: number;
             upcoming: boolean;
         };
+        ExternalLink: {
+            id: number;
+            source: string;
+            full_name: string;
+            birth_year: number | null;
+            profile_url: string;
+        };
         Features: {
             /** @description Ссылка «Прежний интерфейс сайта» — только суперпользователю */
             legacy_site: boolean;
@@ -840,12 +1018,75 @@ export interface components {
             /** @description Остались группы или отметка клуба */
             needs_close: boolean;
         };
+        FoundCard: {
+            id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            club: string;
+            status: components["schemas"]["FoundCardStatusEnum"];
+            same_birth: boolean;
+        };
+        /**
+         * @description * `member` - member
+         *     * `former` - former
+         *     * `external` - external
+         *     * `no_club` - no_club
+         * @enum {string}
+         */
+        FoundCardStatusEnum: "member" | "former" | "external" | "no_club";
+        FoundFederation: {
+            id: number;
+            source: string;
+            full_name: string;
+            birth_year: number | null;
+            gender: string;
+            team: string;
+            region: string;
+            profile_url: string;
+            starts: number;
+            /** Format: date */
+            last_start: string | null;
+            linked_athlete_ids: number[];
+        };
+        FoundLive: {
+            event_id: number;
+            event: string;
+            date: string;
+            group: string;
+            full_name: string;
+            birth_year: number | null;
+            club: string;
+        };
         /**
          * @description * `male` - male
          *     * `female` - female
          * @enum {string}
          */
         GenderEnum: "male" | "female";
+        GiveAccessRequest: {
+            tg_id: number;
+            person_id?: number | null;
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            relation?: string;
+        };
+        GiveAccessResult: {
+            status: components["schemas"]["GiveAccessResultStatusEnum"];
+            /** @description Ссылка-приглашение (status=invited) */
+            link: string;
+            /** @description QR ссылки, data: URI (status=invited) */
+            qr: string;
+            card: components["schemas"]["AthleteCard"];
+        };
+        /**
+         * @description * `granted` - granted
+         *     * `already` - already
+         *     * `invited` - invited
+         * @enum {string}
+         */
+        GiveAccessResultStatusEnum: "granted" | "already" | "invited";
         GroupRef: {
             id: number;
             name: string;
@@ -866,10 +1107,22 @@ export interface components {
             text: string;
             actor: string;
         };
+        /**
+         * @description * `id` - id
+         *     * `username` - username
+         *     * `invalid` - invalid
+         * @enum {string}
+         */
+        KindEnum: "id" | "username" | "invalid";
         LeaveResult: {
             card: components["schemas"]["AthleteCard"];
             period_id: number;
             group_ids: number[];
+        };
+        MakeCurrentResult: {
+            card: components["schemas"]["AthleteCard"];
+            /** @description Прежний действующий документ того же типа — для «Отменить» */
+            previous_id: number | null;
         };
         Me: {
             user: components["schemas"]["MeUser"];
@@ -918,6 +1171,8 @@ export interface components {
             first_seasons: components["schemas"]["Option"][];
             seasons: components["schemas"]["Option"][];
             doc_types: components["schemas"]["DocTypeOption"][];
+            /** @description Кем представитель приходится спортсмену */
+            relations: components["schemas"]["Option"][];
             max_document_mb: number;
         };
         PatchedAthleteWriteRequest: {
@@ -930,6 +1185,8 @@ export interface components {
             rank?: string;
             first_season?: string;
             group_ids?: number[];
+            /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
+            external_athlete_id?: number | null;
         };
         PatchedDocumentUpdateRequest: {
             /** Format: date */
@@ -1006,10 +1263,24 @@ export interface components {
             name: string;
         };
         Representative: {
+            person_id: number;
             name: string;
             relation: string;
             has_telegram: boolean;
+            has_telegram_id: boolean;
+            status: components["schemas"]["RepresentativeStatusEnum"];
+            status_label: string;
         };
+        /**
+         * @description * `active` - active
+         *     * `invited` - invited
+         *     * `request` - request
+         *     * `expired` - expired
+         *     * `none` - none
+         *     * `closed` - closed
+         * @enum {string}
+         */
+        RepresentativeStatusEnum: "active" | "invited" | "request" | "expired" | "none" | "closed";
         ReturnRequest: {
             /** @description Снова открыть этот период */
             period_id?: number | null;
@@ -1107,6 +1378,30 @@ export interface components {
             club: string;
             is_member: boolean;
             same_birth: boolean;
+        };
+        /**
+         * @description * `user` - user
+         *     * `chat` - chat
+         * @enum {string}
+         */
+        SourceEnum: "user" | "chat";
+        TelegramCandidate: {
+            tg_id: number;
+            name: string;
+            username: string;
+            /**
+             * @description user — писал боту; chat — участник чата
+             *
+             *     * `user` - user
+             *     * `chat` - chat
+             */
+            source: components["schemas"]["SourceEnum"];
+            has_account: boolean;
+        };
+        TelegramResolve: {
+            kind: components["schemas"]["KindEnum"];
+            tg_id: number | null;
+            candidates: components["schemas"]["TelegramCandidate"][];
         };
         Transfer: {
             /** @description 1 сентября – 31 октября */
@@ -1262,6 +1557,81 @@ export interface operations {
                 };
             };
             /** @description Не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    athlete_give_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveAccessRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveAccessRequest"];
+                "multipart/form-data": components["schemas"]["GiveAccessRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiveAccessResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    athlete_access_resolve: {
+        parameters: {
+            query?: {
+                /** @description Ссылка t.me/…, @ник или Telegram ID */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResolve"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1536,6 +1906,30 @@ export interface operations {
             };
         };
     };
+    search_athletes: {
+        parameters: {
+            query: {
+                /** @description ГГГГ-ММ-ДД */
+                date_of_birth?: string;
+                name?: string;
+                surname: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteSearch"];
+                };
+            };
+        };
+    };
     similar_athletes: {
         parameters: {
             query: {
@@ -1557,6 +1951,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarAthlete"][];
+                };
+            };
+        };
+    };
+    data_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataChanges"];
+                };
+            };
+        };
+    };
+    data_change_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    data_change_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRejectRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewRejectRequest"];
+                "multipart/form-data": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1691,6 +2168,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    make_document_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MakeCurrentResult"];
                 };
             };
             400: {

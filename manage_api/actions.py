@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from access.services import audit
-from school import clubs, seasons
+from school import clubs, file_links, seasons
 from school import document_status as ds
 from school.document_ingest import DocumentIngestValidationError, ingest_single_document
 from school.merge import MergeError, merge_athletes
@@ -133,8 +133,29 @@ def create_athlete(data: dict, *, organization, actor) -> Athlete:
         athlete.groups_athletes.set(values["group_ids"])
     club = clubs.organization_clubs(organization)
     clubs.open_period(athlete, club[0] if club else None, date_from=timezone.localdate(), actor=actor)
-    audit(organization, actor, "manage_athlete_create", "athlete", athlete.pk)
+    external_id = data.get("external_athlete_id")
+    if external_id:
+        link_external(athlete, external_id, organization=organization, actor=actor)
+    audit(organization, actor, "manage_athlete_create", "athlete", athlete.pk, external=bool(external_id))
     return athlete
+
+
+def link_external(athlete: Athlete, external_id: int, *, organization, actor):
+    """Связь карточки со спортсменом федерации (BL-64, решение владельца 3); повтор не дублирует."""
+    from federations.models import ExternalAthlete
+    from school.models import AthleteExternalLink
+
+    external = ExternalAthlete.objects.filter(pk=external_id).first()
+    if external is None:
+        raise ActionError("Спортсмен федерации не найден.")
+    link, created = AthleteExternalLink.objects.get_or_create(
+        athlete=athlete,
+        external_athlete=external,
+        defaults={"created_by": actor if getattr(actor, "pk", None) else None},
+    )
+    if created:
+        audit(organization, actor, "manage_external_link", "athlete", athlete.pk, external=external.pk)
+    return link
 
 
 @transaction.atomic
@@ -208,6 +229,8 @@ def upload_document(athlete: Athlete, data: dict, uploaded, *, organization, act
         raise ActionError("Приложите файл или отметьте «бумажный оригинал у клуба».")
     document = None
     if uploaded is not None:
+        files.check_document(uploaded)
+        uploaded = file_links.heic_to_jpeg(uploaded) or uploaded  # BL-63
         kind = files.check_document(uploaded)
         name = (getattr(uploaded, "name", "") or "document").rsplit("/", 1)[-1][:200]
         if name.rsplit(".", 1)[-1].lower() not in files.EXTENSIONS[kind]:
@@ -266,6 +289,38 @@ def attach_document(athlete: Athlete, document, data: dict, *, organization, act
         **_actor_payload(athlete, doc_type=doc_type, file=document is not None),
     )
     return link
+
+
+@transaction.atomic
+def make_current(link: AthleteDocument, *, organization, actor) -> int | None:
+    """«Сделать действующим» прежнюю версию (BL-62): поля документа не меняются, прежний действующий — в историю.
+
+    Возвращает id прежнего действующего документа того же типа (для «Отменить») или None.
+    """
+    if link.doc_type == DocumentType.OTHER:
+        raise ActionError("«Прочее» не бывает действующим.")
+    if link.is_actual:
+        raise ActionError("Документ уже действующий.")
+    if link.doc_type in ds.DATED and link.valid_until and link.valid_until < timezone.localdate():
+        raise ActionError("Срок документа истёк — загрузите новый или исправьте срок.")
+    current = (
+        AthleteDocument.objects.select_for_update()
+        .filter(athlete_id=link.athlete_id, doc_type=link.doc_type, is_actual=True)
+        .exclude(pk=link.pk)
+    )
+    previous = current.values_list("pk", flat=True).first()
+    current.update(is_actual=False)
+    link.is_actual = True
+    link.save(update_fields=["is_actual"])
+    audit(
+        organization,
+        actor,
+        "manage_document_make_current",
+        "athlete_document",
+        link.pk,
+        **_actor_payload(link.athlete, doc_type=link.doc_type, previous=previous),
+    )
+    return previous
 
 
 def document_state(link: AthleteDocument) -> dict:

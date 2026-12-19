@@ -13,15 +13,14 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
+from access.services import grant
 from bot.models import TelegramParticipant
 from members.models import PersonDedupJob, PersonDuplicateCluster, PersonMergeRedirect
 from members.services import apply_cluster_merge, build_cluster_payload, build_job_payload
 from members.tasks import run_person_dedup_job_task
-from organizations.accounts import set_user_approval
-from organizations.auth import link_user_person
 from organizations.externals import EXTERNAL_FILTER_PARAM, apply_external_filter
 from organizations.permissions import authorize, is_privileged  # noqa: F401
-from organizations.scoping import scoping_enabled, users_in_organization
+from organizations.scoping import users_in_organization
 from school.forms import (
     AthleteContractForm,
     ExistingFamilyMemberFormSet,
@@ -50,7 +49,7 @@ from school.services import (
     get_month_range,
 )
 from users.mixins import ApprovedUserRequiredMixin
-from users.models import User, UserPersonLink, UserPersonLinkStatus
+from users.models import User
 from users.telegram_identity import (
     normalize_phone,
     normalize_username,
@@ -585,33 +584,10 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
         if not user:
             return
 
-        user_updates: list[str] = []
-        if user.person_id != person.id:
-            user_updates.extend(link_user_person(user, person))  # R3: во второй организации — Membership.person
-        if scoping_enabled() or not user.is_approved:  # R1: только если не подтверждён; иначе — членство
-            user_updates.extend(set_user_approval(user, True))
-        if user_updates:
-            user.save(update_fields=user_updates)
-
-        link, _ = UserPersonLink.objects.get_or_create(user=user)
-        link.suggested_person = person
-        reasons = set(link.matched_reasons or [])
-        reasons.add("manual_interlocutor_link")
-        if person.telegram_id and user.tg_id and person.telegram_id == user.tg_id:
-            reasons.add("telegram_id_exact")
-        link.matched_reasons = sorted(reasons)
-        link.apply_decision(UserPersonLinkStatus.APPROVED, decided_by=actor)
-        link.save(
-            update_fields=[
-                "suggested_person",
-                "matched_reasons",
-                "status",
-                "decided_by",
-                "decided_at",
-                "decision_note",
-                "updated_at",
-            ]
-        )
+        # BL-66: доступ — через общий grant (связь, членство, одобрение, журнал)
+        same_id = person.telegram_id and person.telegram_id == user.tg_id
+        reason = "telegram_id_exact" if same_id else "manual_interlocutor_link"
+        grant(user, person, actor=actor, reason=reason)
 
     def post(self, request, *args, **kwargs):
         action = (request.POST.get("action") or "").strip()

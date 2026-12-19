@@ -1,9 +1,14 @@
 """Выдача и отзыв доступа представителей (BL-35, BL-36).
 
 Каждое действие пишется в `organizations.AuditLog` (действия `access_*`). Доступ представителя — это:
-связь пользователя с человеком (`link_user_person`, `UserPersonLink` → «подтверждено»), активное членство в
-организации (`set_user_approval`) и связи со спортсменами его семей (`UserAthleteLink`). Отзыв снимает всё
-это сразу: права проверяются по базе на каждом запросе, кэша доступа нет.
+связь пользователя с человеком (`link_user_person`, `UserPersonLink` → «подтверждено», `Membership.person`) и
+активное членство в организации (`set_user_approval`). Выдаёт доступ только `grant` (BL-66): приглашение,
+«Связать», карточка в /manage/, Кабинет, автоодобрение по Telegram ID в /start и онбординг в чатах.
+`UserAthleteLink` больше не пишется (Кабинет читает семьи); отзыв удаляет и старые связи. Права проверяются по
+базе на каждом запросе, кэша доступа нет.
+
+Представитель создаётся только через `create_representative` — с проверкой дублей (тот же Telegram ID в
+организации, то же ФИО в семье).
 
 Совпадение заявки с человеком по ФИО и году — только подсказка: доступ выдаёт действие сотрудника или
 приглашение, адресованное конкретному человеку.
@@ -25,7 +30,6 @@ from organizations.context import organization_context
 from organizations.models import AuditLog, Membership
 from school.models import Athlete, FamilyMember, Person
 from users.models import UserAthleteLink, UserPersonLink, UserPersonLinkStatus
-from users.utils import ensure_user_athlete_links
 
 from .models import RepresentativeInvitation
 
@@ -58,8 +62,12 @@ def audit(organization, actor, action: str, target_type: str = "", target_id="",
 # --- Приглашения ----------------------------------------------------------------------------------------------
 
 
-def create_invitation(person: Person, *, family=None, actor=None, days: int = INVITATION_DAYS):
-    """Новая ссылка на человека. Прежние действующие ссылки на него отменяются: действует одна."""
+def create_invitation(
+    person: Person, *, family=None, actor=None, days: int = INVITATION_DAYS, needs_approval: bool = False
+):
+    """Новая ссылка на человека. Прежние действующие ссылки на него отменяются: действует одна.
+
+    `needs_approval` — приглашение от представителя из Кабинета (BL-68): подтверждение создаёт заявку менеджеру."""
     token = secrets.token_urlsafe(32)  # 43 символа: «inv_» + токен укладывается в 64 символа start-параметра
     now = timezone.now()
     with transaction.atomic():
@@ -74,6 +82,7 @@ def create_invitation(person: Person, *, family=None, actor=None, days: int = IN
             token_hash=token_hash(token),
             created_by=actor,
             expires_at=now + timedelta(days=days),
+            needs_approval=needs_approval,
         )
         audit(
             invitation.organization,
@@ -84,6 +93,7 @@ def create_invitation(person: Person, *, family=None, actor=None, days: int = IN
             person=person.pk,
             family=getattr(family, "pk", None),
             expires_at=invitation.expires_at.isoformat(),
+            **({"needs_approval": True} if needs_approval else {}),
         )
     return invitation, token
 
@@ -186,7 +196,10 @@ def accept_invitation(token: str, user) -> RepresentativeInvitation:
             raise AccessError(
                 "Ваша учётная запись уже связана с другим человеком. Напишите администратору, он поправит связь."
             )
-        _grant(user, person, actor=invitation.created_by, reason="invitation")
+        if invitation.needs_approval:
+            _request_from_invitation(user, invitation)
+        else:
+            grant(user, person, actor=invitation.created_by, reason="invitation")
         invitation.accepted_by, invitation.accepted_at = user, timezone.now()
         invitation.save(update_fields=["accepted_by", "accepted_at"])
         audit(
@@ -199,6 +212,46 @@ def accept_invitation(token: str, user) -> RepresentativeInvitation:
             user=user.pk,
         )
     return invitation
+
+
+def inviter_label(invitation: RepresentativeInvitation) -> str:
+    """«Пригласил(а): Анна Иванова, мама» — для заявки в «Доступ» (без контактов)."""
+    inviter = invitation.created_by
+    if inviter is None:
+        return ""
+    person = _person_in_org(inviter, invitation.organization)
+    name = f"{person.name} {person.surname}".strip() if person else (inviter.get_full_name() or "представитель")
+    member = None
+    if person is not None and invitation.family_id:
+        member = FamilyMember.objects.filter(family_id=invitation.family_id, person=person).first()
+    return f"{name}, {member.get_relation_display().lower()}" if member else name
+
+
+def _request_from_invitation(user, invitation: RepresentativeInvitation) -> None:
+    """BL-68: приглашённый представителем подтвердил «Да, это я» — заявка в «Доступ» с подсказкой на человека;
+    менеджер одобряет одним нажатием «Связать» (`grant`)."""
+    from organizations.auth import request_join
+
+    organization = invitation.organization
+    request_join(user, organization)
+    link, _ = UserPersonLink.objects.select_for_update().get_or_create(user=user)
+    if link.status == UserPersonLinkStatus.APPROVED and link.suggested_person_id == invitation.person_id:
+        return
+    link.suggested_person = invitation.person
+    link.matched_reasons = sorted({*(link.matched_reasons or []), "invited_by_representative"})
+    link.status = UserPersonLinkStatus.PENDING
+    link.user_comment = f"Пригласил(а) в Кабинете: {inviter_label(invitation)}"
+    link.user_comment_updated_at = timezone.now()
+    link.save()
+    audit(
+        organization,
+        user,
+        "access_invitation_requested",
+        "representative_invitation",
+        invitation.pk,
+        person=invitation.person_id,
+        user=user.pk,
+    )
 
 
 def decline_invitation(token: str, user) -> None:
@@ -219,24 +272,42 @@ def _person_in_org(user, organization):
 # --- Выдача и отзыв доступа -------------------------------------------------------------------------------------
 
 
-def _grant(user, person: Person, *, actor, reason: str) -> None:
-    link, _ = UserPersonLink.objects.get_or_create(user=user)
-    link.suggested_person = person
-    link.matched_reasons = sorted({*(link.matched_reasons or []), reason})
-    link.apply_decision(UserPersonLinkStatus.APPROVED, decided_by=actor if getattr(actor, "pk", None) else None)
-    link.save()
-    fields = link_user_person(user, person)
-    fields += set_user_approval(user, True, organization=person.organization)
-    if fields:
-        user.save(update_fields=fields)
-    Membership.objects.filter(user=user, organization_id=person.organization_id).update(person=person)
-    ensure_user_athlete_links(user, _family_athletes(person), source="family")
+def grant(user, person: Person, *, actor, reason: str) -> bool:
+    """Единственный путь выдачи доступа (BL-66): связь с человеком, `Membership.person`, одобрение в организации,
+    журнал `access_granted`. Повтор для того же человека ничего не меняет и не пишет журнал. Возвращает,
+    изменилось ли что-нибудь."""
+    organization = person.organization
+    with organization_context(organization), transaction.atomic():
+        link, _ = UserPersonLink.objects.select_for_update().get_or_create(user=user)
+        membership = Membership.objects.filter(user=user, organization=organization).first()
+        current = _person_in_org(user, organization)
+        already = (
+            link.status == UserPersonLinkStatus.APPROVED
+            and link.suggested_person_id == person.pk
+            and current is not None
+            and current.pk == person.pk
+            and membership is not None
+            and membership.status == Membership.Status.ACTIVE
+        )
+        if already:
+            return False
+        link.suggested_person = person
+        link.matched_reasons = sorted({*(link.matched_reasons or []), reason})
+        link.apply_decision(UserPersonLinkStatus.APPROVED, decided_by=actor if getattr(actor, "pk", None) else None)
+        link.save()
+        fields = link_user_person(user, person)
+        fields += set_user_approval(user, True, organization=organization)
+        if fields:
+            user.save(update_fields=fields)
+        Membership.objects.filter(user=user, organization=organization).update(person=person)
+        audit(organization, actor, "access_granted", "user", user.pk, person=person.pk, reason=reason)
+    return True
 
 
 def link_request(user, person: Person, actor) -> None:
     """«Связать»: заявка пользователя → человек из семьи, доступ к его детям."""
     with transaction.atomic():
-        _grant(user, person, actor=actor, reason="manual")
+        grant(user, person, actor=actor, reason="manual")
         audit(person.organization, actor, "access_request_linked", "user", user.pk, person=person.pk)
 
 

@@ -35,6 +35,7 @@ ORG_OWNED = {
     "school.AthleteContract",
     "school.FamilyService",
     "school.FamilyPayment",
+    "school.AthleteExternalLink",
     "classes.TrainingTemplate",
     "notifications.Notification",
     "members.PersonDedupJob",

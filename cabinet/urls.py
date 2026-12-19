@@ -10,6 +10,9 @@ urlpatterns = [
     path("session/", views.SessionView.as_view(), name="session"),
     path("session/end/", views.SessionEndView.as_view(), name="session-end"),
     path("me/", views.MeView.as_view(), name="me"),
+    path("me/data/", views.MyDataView.as_view(), name="my-data"),
+    path("me/contacts/", views.MyContactsView.as_view(), name="my-contacts"),
+    path("me/changes/", views.MyChangesView.as_view(), name="my-changes"),
     path("consent/", views.ConsentView.as_view(), name="consent"),
     path("consent/revoke/", views.ConsentRevokeView.as_view(), name="consent-revoke"),
     path("athletes/", views.AthleteListView.as_view(), name="athletes"),
@@ -22,6 +25,12 @@ urlpatterns = [
         name="start-document-link",
     ),
     path("athletes/<int:athlete_id>/documents/", views.AthleteDocumentsView.as_view(), name="athlete-documents"),
+    path("athletes/<int:athlete_id>/invites/", views.AthleteInvitesView.as_view(), name="athlete-invites"),
+    path(
+        "athletes/<int:athlete_id>/invites/<int:invitation_id>/cancel/",
+        views.AthleteInviteCancelView.as_view(),
+        name="athlete-invite-cancel",
+    ),
     path("submissions/<int:submission_id>/link/", views.SubmissionFileLinkView.as_view(), name="submission-link"),
     path(
         "athletes/<int:athlete_id>/documents/<int:link_id>/link/",

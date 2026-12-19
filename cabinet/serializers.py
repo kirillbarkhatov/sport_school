@@ -198,3 +198,106 @@ class SubmissionUploadSerializer(serializers.Serializer):
 class FileLinkSerializer(serializers.Serializer):
     url = serializers.CharField(help_text="Ссылка на файл, действует expires_in секунд; открыть сразу")
     expires_in = serializers.IntegerField()
+    content_type = serializers.CharField(help_text="Тип для просмотра: PDF, картинка или application/octet-stream")
+    file_name = serializers.CharField()
+    direct = serializers.BooleanField(help_text="Ссылка прямо на хранилище (S3), без сервера")
+    fallback_url = serializers.CharField(help_text="Та же ссылка через сервер (для pdf.js без CORS у хранилища)")
+
+
+# --- «Мои данные» (BL-67) --------------------------------------------------------------------------------------
+
+
+class SelfDataSerializer(serializers.Serializer):
+    surname = serializers.CharField()
+    name = serializers.CharField()
+    middlename = serializers.CharField()
+    phone = serializers.CharField()
+    email = serializers.CharField()
+
+
+class ChildDataSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    surname = serializers.CharField()
+    name = serializers.CharField()
+    middlename = serializers.CharField()
+    date_of_birth = serializers.CharField(help_text="ГГГГ-ММ-ДД или пусто")
+
+
+class DataChangeFieldSerializer(serializers.Serializer):
+    field = serializers.CharField()
+    label = serializers.CharField()
+    old = serializers.CharField()
+    new = serializers.CharField()
+
+
+class DataChangeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    athlete_id = serializers.IntegerField(allow_null=True, help_text="null — сведения о самом представителе")
+    changes = DataChangeFieldSerializer(many=True)
+    comment = serializers.CharField()
+    status = serializers.ChoiceField(choices=SUBMISSION_STATUSES)
+    reject_reason = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class MyDataSerializer(serializers.Serializer):
+    self = SelfDataSerializer()
+    children = ChildDataSerializer(many=True)
+    requests = DataChangeSerializer(many=True, help_text="Свои предложения, последние 20")
+
+
+class ContactsRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    email = serializers.CharField(required=False, allow_blank=True, max_length=254)
+
+
+class DataChangeRequestSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField(required=False, allow_null=True, help_text="Пусто — о себе")
+    surname = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    middlename = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    date_of_birth = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+# --- «Пригласить представителя» (BL-68) ------------------------------------------------------------------------
+
+
+INVITATION_STATES = ["open", "accepted", "active", "expired", "revoked"]
+
+
+class InvitationItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    relation = serializers.CharField()
+    state = serializers.ChoiceField(
+        choices=INVITATION_STATES,
+        help_text="accepted — заявка у администратора, active — доступ открыт",
+    )
+    expires_at = serializers.DateTimeField()
+
+
+class RelationOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class InvitesSerializer(serializers.Serializer):
+    with_access = serializers.ListField(child=serializers.CharField(), help_text="Роли с доступом, без имён")
+    invitations = InvitationItemSerializer(many=True)
+    relations = RelationOptionSerializer(many=True)
+    limit_left = serializers.IntegerField(help_text="Сколько приглашений ещё можно отправить за сутки")
+
+
+class InviteRequestSerializer(serializers.Serializer):
+    surname = serializers.CharField(max_length=100)
+    name = serializers.CharField(max_length=100)
+    middlename = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    relation = serializers.CharField(max_length=50)
+
+
+class InviteResultSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    link = serializers.CharField(help_text="Ссылка на бота со «Старт»; пересылается получателю")
+    share_url = serializers.CharField(help_text="t.me/share — кнопка «Поделиться»")
+    expires_at = serializers.DateTimeField()

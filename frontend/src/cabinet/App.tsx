@@ -19,6 +19,9 @@ import {
   type UploadType,
 } from "./api";
 import { Icon, type IconName } from "../shared/icons";
+import { FileViewer, type ViewerItem } from "../shared/FileViewer";
+import { MyDataSection } from "./MyData";
+import { InviteSection } from "./Invite";
 
 type Ctx = { api: CabinetApi; me: Me; setMe: (me: Me) => void };
 const CabinetContext = createContext<Ctx | null>(null);
@@ -157,14 +160,6 @@ function Chips({ documents }: { documents: DocumentChip[] }) {
   );
 }
 
-/** Подписанную ссылку открываем сразу: в Telegram — системным браузером. */
-function openUrl(path: string) {
-  const url = new URL(path, window.location.origin).toString();
-  const tg = getTelegram();
-  if (tg?.openLink) tg.openLink(url);
-  else window.open(url, "_blank", "noopener,noreferrer");
-}
-
 function useLoad<T>(load: () => Promise<T>, key: string) {
   const [result, setResult] = useState<{ key: string; data?: T; error?: CabinetApiError }>({ key: "" });
   useEffect(() => {
@@ -195,7 +190,7 @@ export function AthletesScreen() {
     <main className="page" data-testid="athletes">
       <div className="cab-head">
         <h1 className="title">Мои спортсмены</h1>
-        <Link to="/profile" aria-label="Мой профиль" className="cab-icon">
+        <Link to="/profile" aria-label="Мои данные" className="cab-icon">
           <Icon name="gear" />
         </Link>
       </div>
@@ -246,6 +241,7 @@ export function AthleteScreen() {
   const { id } = useParams();
   const athleteId = Number(id);
   const [tab, setTab] = useState<"profile" | "documents" | "trainings" | "starts">("profile");
+  const [inviting, setInviting] = useState(false);
   useBackButton("/");
   const detail = useLoad<AthleteDetail>(() => api.athlete(athleteId), `athlete:${athleteId}`);
   const trainings = useLoad<Training[]>(() => api.trainings(athleteId), `trainings:${athleteId}`);
@@ -283,6 +279,13 @@ export function AthleteScreen() {
           <Row label="Клуб" value={a.club || "Клуб не указан"} />
           {a.former_clubs.length > 0 && <Row label="Бывшие клубы" value={a.former_clubs.join(", ")} />}
           <Row label="Представители" value={a.representatives.join(", ")} />
+          {inviting ? (
+            <InviteSection api={api} athleteId={athleteId} />
+          ) : (
+            <button className="cab-button cab-button-ghost" onClick={() => setInviting(true)}>
+              Пригласить представителя
+            </button>
+          )}
         </section>
       )}
       {tab === "documents" && <DocumentsTab athleteId={athleteId} />}
@@ -508,17 +511,26 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
   const docs = useLoad<AthleteDocuments>(() => api.documents(athleteId), `documents:${athleteId}:${version}`);
   const [upload, setUpload] = useState<{ preset?: UploadType } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ items: ViewerItem[]; start: number } | null>(null);
   if (docs.error) return <p className="cab-warn">{docs.error.message}</p>;
   const d = docs.data;
   if (!d) return <p className="muted">Загружаем…</p>;
 
-  const fail = (e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть");
+  /** BL-63: файл — в окне поверх Кабинета (PDF через pdf.js); листаются действующая и прежние версии. */
   const openDocument = (linkId: number) => {
-    api.documentLink(athleteId, linkId).then((link) => openUrl(link.url)).catch(fail);
+    const card = d.cards.find((c) => c.link_id === linkId || c.history.some((h) => h.id === linkId));
+    const versions: { id: number; label: string }[] = [];
+    if (card?.can_open && card.link_id !== null) versions.push({ id: card.link_id as number, label: card.label });
+    for (const h of card?.history ?? [])
+      if (h.can_open) versions.push({ id: h.id, label: `${card?.label ?? "Документ"} · от ${formatDate(h.created_at)}` });
+    if (!versions.length) versions.push({ id: linkId, label: "Документ" });
+    setViewing({
+      items: versions.map((v) => ({ key: v.id, label: v.label, load: () => api.documentLink(athleteId, v.id) })),
+      start: Math.max(versions.findIndex((v) => v.id === linkId), 0),
+    });
   };
-  const openSubmission = (submissionId: number) => {
-    api.fileLink(submissionId).then((link) => openUrl(link.url)).catch(fail);
-  };
+  const openSubmission = (submissionId: number) =>
+    setViewing({ items: [{ key: submissionId, label: "Ваша загрузка", load: () => api.fileLink(submissionId) }], start: 0 });
   const start = (type?: string) => {
     setMessage(null);
     setUpload({ preset: d.upload_types.find((t) => t.type === type) });
@@ -542,6 +554,9 @@ export function DocumentsTab({ athleteId }: { athleteId: number }) {
 
   return (
     <section data-testid="documents">
+      {viewing && (
+        <FileViewer items={viewing.items} start={viewing.start} pdf="pdfjs" onClose={() => setViewing(null)} onError={setMessage} />
+      )}
       {message && <p className="cab-note" role="status">{message}</p>}
       {d.cards.map((card) => (
         <DocCard key={card.type} card={card} onOpen={openDocument} onUpload={() => start(card.type)} />
@@ -579,16 +594,15 @@ export function StartsTab({ athleteId }: { athleteId: number }) {
   const { api } = useCabinet();
   const data = useLoad<Start[]>(() => api.starts(athleteId), `starts:${athleteId}`);
   const [message, setMessage] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<ViewerItem | null>(null);
   if (data.error) return <p className="cab-warn">{data.error.message}</p>;
   if (!data.data) return <p className="muted">Загружаем…</p>;
   if (data.data.length === 0) return <p className="muted">Заявок на старты пока нет.</p>;
   const open = (docId: number) =>
-    api
-      .startDocumentLink(athleteId, docId)
-      .then((link) => openUrl(link.url))
-      .catch((e: unknown) => setMessage(e instanceof CabinetApiError ? e.message : "Не удалось открыть"));
+    setViewing({ key: docId, label: "Документ соревнования", load: () => api.startDocumentLink(athleteId, docId) });
   return (
     <section data-testid="starts">
+      {viewing && <FileViewer items={[viewing]} pdf="pdfjs" onClose={() => setViewing(null)} onError={setMessage} />}
       {message && <p className="cab-note" role="status">{message}</p>}
       {data.data.map((s, i) => (
         <article key={s.competition_id ?? `r${i}`} className="cab-card" data-testid={`start-${s.competition_id ?? i}`}>
@@ -670,7 +684,6 @@ export function ProfileScreen() {
   const { api, me, setMe } = useCabinet();
   useBackButton("/");
   const [busy, setBusy] = useState(false);
-  const p = me.profile;
   const revoke = async () => {
     if (!window.confirm("Отозвать согласие? Данные спортсменов сразу закроются.")) return;
     setBusy(true);
@@ -682,14 +695,8 @@ export function ProfileScreen() {
   };
   return (
     <main className="page" data-testid="profile">
-      <h1 className="title">Мой профиль</h1>
-      {p && (
-        <section>
-          <Row label="ФИО" value={`${p.surname} ${p.name}`.trim()} />
-          <Row label="Телефон" value={p.phone} />
-          <Row label="E-mail" value={p.email} />
-        </section>
-      )}
+      <h1 className="title">Мои данные</h1>
+      <MyDataSection api={api} />
       <h2 className="cab-subtitle">Согласия</h2>
       {me.consent ? (
         <section>

@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { ManageApi } from "./api";
 import { ManageApp } from "./App";
-import { me } from "./testData";
+import { me, roster } from "./testData";
 
 const review = {
   pending: [
@@ -148,5 +148,48 @@ describe("кабинет менеджера: проверка загрузок �
     fireEvent.click(screen.getByRole("button", { name: "Связать" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/access/link/"))?.body).toEqual({ user_id: 8, person_id: 5 }));
     expect(await screen.findByText("Доступ выдан")).toBeInTheDocument();
+  });
+});
+
+describe("изменения данных (BL-67)", () => {
+  it("было → стало, принять и отклонить с причиной", async () => {
+    const changes = {
+      pending: [
+        {
+          id: 11, athlete_id: 1, person_id: 5, person: "Альфова Синтетик", subject: "спортсмен",
+          changes: [{ field: "date_of_birth", label: "Дата рождения", old: "2014-02-03", new: "2014-03-02" }],
+          comment: "Опечатка", status: "pending", reject_reason: "", submitted_by: "Тестова Анна",
+          created_at: "2026-12-19T10:00:00Z", reviewed_at: null,
+        },
+      ],
+      decided: [],
+      reasons: ["Данные уже верны"],
+    };
+    const calls: { url: string; body?: string }[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body as string | undefined });
+      const data = url.includes("/changes/11/")
+        ? { detail: "Готово" }
+        : url.includes("/changes/")
+          ? changes
+          : url.includes("/me/")
+            ? me
+            : roster;
+      return new Response(JSON.stringify(data), { status: 200 });
+    });
+    render(
+      <MemoryRouter initialEntries={["/changes"]}>
+        <ManageApp api={new ManageApi(fetchImpl)} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Альфова Синтетик")).toBeInTheDocument();
+    expect(screen.getByText("02.03.2014")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Принять: Альфова Синтетик" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/changes/11/accept/"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Отклонить: Альфова Синтетик" }));
+    const dialog = await screen.findByRole("dialog", { name: "Отклонить изменение" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Данные уже верны" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Отклонить" }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/changes/11/reject/"))?.body).toBe(JSON.stringify({ reason: "Данные уже верны" })));
   });
 });

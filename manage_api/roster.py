@@ -21,6 +21,10 @@ from school.models import Athlete, AthleteDocument, DocumentType, FamilyMember, 
 
 DOC_TYPES = ds.SEASON_DOCUMENTS
 ACTION_LABELS = {
+    "cabinet_contacts_changed": "Представитель изменил контакты в Кабинете",
+    "data_change_proposed": "Предложено исправление данных из Кабинета",
+    "data_change_accepted": "Исправление данных принято",
+    "data_change_rejected": "Исправление данных отклонено",
     "athlete_merge": "Объединены карточки",
     "club_membership_open": "Открыт период в клубе",
     "club_membership_close": "Закрыт период в клубе",
@@ -31,6 +35,10 @@ ACTION_LABELS = {
     "manage_athlete_update": "Карточка изменена",
     "manage_document_upload": "Загружен документ",
     "manage_document_update": "Изменён документ",
+    "manage_document_make_current": "Документ сделан действующим",
+    "access_granted": "Представителю выдан доступ",
+    "access_family_created": "Создана семья",
+    "manage_external_link": "Связан со спортсменом федерации",
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",
@@ -171,22 +179,33 @@ def roster(organization, season: str, *, today: dt.date | None = None) -> dict:
 
 def representatives(athlete) -> list[dict]:
     from access.services import REPRESENTATIVE_RELATIONS
+    from access.views import STATUS_LABELS, person_statuses
 
-    members = (
+    members = list(
         FamilyMember.objects.filter(family__athlete_profiles__athlete=athlete, relation__in=REPRESENTATIVE_RELATIONS)
         # человека удалили или объединили (SET_NULL) — без имени показывать нечего
         .exclude(person=None)
         .select_related("person")
+        .order_by("person__surname", "person__name", "pk")
         .distinct()
     )
-    out = []
+    statuses = person_statuses({m.person_id for m in members}, athlete.organization)
+    out, seen = [], set()
     for member in members:
+        if member.person_id in seen:  # человек в двух семьях спортсмена
+            continue
+        seen.add(member.person_id)
         p = member.person
+        status = statuses[member.person_id][0]
         out.append(
             {
+                "person_id": p.pk,
                 "name": " ".join(x for x in (p.surname, p.name, p.middlename) if x),
                 "relation": member.get_relation_display(),
                 "has_telegram": bool(p.telegram_id or p.linked_users.exclude(tg_id=None).exists()),
+                "has_telegram_id": bool(p.telegram_id),
+                "status": status,
+                "status_label": STATUS_LABELS[status],
             }
         )
     return out
@@ -265,6 +284,16 @@ def athlete_card(athlete, organization, *, today: dt.date | None = None) -> dict
         "former_clubs": clubs.former_clubs(athlete),
         "photo_url": photo_url(athlete),
         "representatives": representatives(athlete),
+        "external": [
+            {
+                "id": link.external_athlete.pk,
+                "source": link.external_athlete.source.name,
+                "full_name": link.external_athlete.full_name,
+                "birth_year": link.external_athlete.birth_year,
+                "profile_url": link.external_athlete.profile_url,
+            }
+            for link in athlete.external_links.select_related("external_athlete__source").order_by("pk")
+        ],
         "season_documents": [doc_payload(t, actual.get((athlete.pk, t)), today) for t in DOC_TYPES],
         "documents": athlete_documents(athlete, today),
         "periods": [

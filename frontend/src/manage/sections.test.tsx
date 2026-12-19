@@ -26,6 +26,10 @@ const options = {
   first_seasons: [],
   seasons: [],
   doc_types: [{ value: "medical_certificate", label: "Медицинская справка", dated: true }],
+  relations: [
+    { value: "mother", label: "Мама" },
+    { value: "father", label: "Папа" },
+  ],
   max_document_mb: 20,
 };
 

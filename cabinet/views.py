@@ -29,18 +29,25 @@ from organizations.context import organization_context
 from organizations.models import Organization
 from results.live_api.telegram_auth import InitDataError, verify_init_data
 from school import document_status as ds
+from school import file_links
 from school.models import Athlete, AthleteDocument, DocumentType
 
-from . import access, builders, session, starts, submissions
+from . import access, builders, data_changes, invites, session, starts, submissions
 from .models import PHOTO, DocumentSubmission, submission_label
 from .serializers import (
     AthleteCardSerializer,
     AthleteDetailSerializer,
     AthleteDocumentsSerializer,
     ConsentRequestSerializer,
+    ContactsRequestSerializer,
+    DataChangeRequestSerializer,
     ErrorSerializer,
     FileLinkSerializer,
+    InviteRequestSerializer,
+    InviteResultSerializer,
+    InvitesSerializer,
     MeSerializer,
+    MyDataSerializer,
     SessionSerializer,
     StartSerializer,
     SubmissionSerializer,
@@ -215,6 +222,76 @@ class MeView(CabinetView):
         return Response(MeSerializer(_me(self.access(), request.user.organization)).data)
 
 
+class MyDataView(CabinetView):
+    """«Мои данные» (BL-67): свои ФИО и контакты, ФИО и даты рождения детей, свои предложения."""
+
+    @extend_schema(
+        operation_id="cabinet_my_data",
+        summary="Мои данные",
+        responses={200: MyDataSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN},
+    )
+    def get(self, request):
+        result = self.ready_access()
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
+
+
+class MyContactsView(CabinetView):
+    @extend_schema(
+        operation_id="cabinet_my_contacts",
+        summary="Телефон и e-mail — меняются сразу (журнал карточек детей)",
+        request=ContactsRequestSerializer,
+        responses={200: MyDataSerializer, 400: ErrorSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN},
+    )
+    def patch(self, request):
+        result = self.ready_access()
+        data = ContactsRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            data_changes.update_contacts(
+                result.person,
+                actor=result.user,
+                athlete_ids=result.athlete_ids,
+                organization=request.user.organization,
+                **data.validated_data,
+            )
+        except data_changes.DataChangeError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
+
+
+class MyChangesView(CabinetView):
+    @extend_schema(
+        operation_id="cabinet_propose_change",
+        summary="Исправление ФИО (своих или ребёнка) и даты рождения ребёнка — на проверку менеджеру",
+        request=DataChangeRequestSerializer,
+        responses={200: MyDataSerializer, 400: ErrorSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def post(self, request):
+        result = self.ready_access()
+        data = DataChangeRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = dict(data.validated_data)
+        athlete_id = values.pop("athlete_id", None)
+        comment = values.pop("comment", "")
+        athlete = None
+        if athlete_id is not None:
+            if athlete_id not in result.athlete_ids:
+                raise Http404
+            athlete = Athlete.objects.select_related("person").get(pk=athlete_id)
+        try:
+            data_changes.propose(
+                result.person,
+                user=result.user,
+                athlete=athlete,
+                values=values,
+                comment=comment,
+                organization=request.user.organization,
+            )
+        except data_changes.DataChangeError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(data_changes.my_data(result.person, result.user, result.athlete_ids))
+
+
 class ConsentView(CabinetView):
     @extend_schema(
         operation_id="cabinet_consent_give",
@@ -281,6 +358,71 @@ class AthleteMixin:
         return Athlete.objects.select_related("person__club").get(pk=athlete_id)
 
 
+class AthleteInvitesView(AthleteMixin, CabinetView):
+    """«Пригласить представителя» (BL-68): кто с доступом (роли), свои приглашения, новое приглашение."""
+
+    @extend_schema(
+        operation_id="cabinet_invites",
+        summary="Доступ к спортсмену: роли и свои приглашения",
+        responses={200: InvitesSerializer, 401: UNAUTHORIZED, 403: FORBIDDEN, 404: NOT_FOUND},
+    )
+    def get(self, request, athlete_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        return Response(invites.overview(athlete, result.user, request.user.organization))
+
+    @extend_schema(
+        operation_id="cabinet_invite_create",
+        summary="Пригласить второго представителя: ссылка, после «Старт» — заявка администратору",
+        request=InviteRequestSerializer,
+        responses={
+            200: InviteResultSerializer,
+            400: ErrorSerializer,
+            401: UNAUTHORIZED,
+            403: FORBIDDEN,
+            404: NOT_FOUND,
+        },
+    )
+    def post(self, request, athlete_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        data = InviteRequestSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            payload = invites.invite(
+                athlete,
+                inviter=result.person,
+                user=result.user,
+                organization=request.user.organization,
+                surname=data.validated_data["surname"],
+                name=data.validated_data["name"],
+                middlename=data.validated_data.get("middlename", ""),
+                relation=data.validated_data["relation"],
+            )
+        except invites.InviteError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(payload)
+
+
+class AthleteInviteCancelView(AthleteMixin, CabinetView):
+    @extend_schema(
+        operation_id="cabinet_invite_cancel",
+        summary="Отменить своё приглашение",
+        request=None,
+        responses={200: InvitesSerializer, 400: ErrorSerializer, 401: UNAUTHORIZED, 404: NOT_FOUND},
+    )
+    def post(self, request, athlete_id: int, invitation_id: int):
+        result = self.ready_access()
+        athlete = self.athlete(result, athlete_id)
+        try:
+            invites.cancel(invitation_id, user=result.user, athlete=athlete)
+        except invites.RepresentativeInvitation.DoesNotExist as exc:
+            raise Http404 from exc
+        except invites.InviteError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(invites.overview(athlete, result.user, request.user.organization))
+
+
 class AthleteDetailView(AthleteMixin, CabinetView):
     @extend_schema(
         operation_id="cabinet_athlete",
@@ -336,7 +478,9 @@ class StartDocumentLinkView(AthleteMixin, CabinetView):
         if not starts.visible_documents(athlete).filter(pk=doc_id).exists():
             raise Http404
         token = starts.link_token(doc_id, athlete.pk, result.user)
-        return Response({"url": reverse("cabinet_api:start-file", args=[token]), "expires_in": starts.LINK_SECONDS})
+        url = reverse("cabinet_api:start-file", args=[token])
+        document = starts.visible_documents(athlete).select_related("document").get(pk=doc_id).document
+        return Response(file_links.link_payload(document, url, starts.LINK_SECONDS))
 
 
 # --- Документы (BL-38) ---------------------------------------------------------------------------------------
@@ -448,7 +592,7 @@ class SubmissionFileLinkView(CabinetView):
         audit(request.user.organization, result.user, "cabinet_document_view", "document_submission", item.pk)
         token = submissions.file_token(item, result.user)
         url = reverse("cabinet_api:submission-file", args=[token])
-        return Response({"url": url, "expires_in": submissions.FILE_LINK_SECONDS})
+        return Response(file_links.link_payload(item.document, url, submissions.FILE_LINK_SECONDS))
 
 
 @extend_schema(exclude=True)
@@ -504,6 +648,7 @@ def _private_file(fieldfile, name: str, content_type: str) -> FileResponse:
     response["Cache-Control"] = "no-store"
     response["Referrer-Policy"] = "no-referrer"
     response["X-Content-Type-Options"] = "nosniff"
+    response["X-Frame-Options"] = "SAMEORIGIN"  # BL-63: просмотр во фрейме на своей странице
     return response
 
 
@@ -524,9 +669,8 @@ class AthleteDocumentLinkView(AthleteMixin, CabinetView):
             raise exceptions.PermissionDenied("Файл справки открывается с согласием на сведения о здоровье.")
         audit(request.user.organization, result.user, "cabinet_athlete_document_view", "athlete_document", link.pk)
         token = submissions.document_token(link.pk, result.user)
-        return Response(
-            {"url": reverse("cabinet_api:document-file", args=[token]), "expires_in": submissions.FILE_LINK_SECONDS}
-        )
+        url = reverse("cabinet_api:document-file", args=[token])
+        return Response(file_links.link_payload(link.document, url, submissions.FILE_LINK_SECONDS))
 
 
 class _TokenFileView(APIView):

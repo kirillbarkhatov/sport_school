@@ -139,6 +139,84 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Не найден
+  /api/manage/v1/athletes/{athlete_id}/access/:
+    post:
+      operationId: athlete_give_access
+      description: «Дать доступ» представителю по подтверждённому Telegram ID (BL-66).
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GiveAccessResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/access/resolve/:
+    get:
+      operationId: athlete_access_resolve
+      description: '«Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66).
+        Ничего не меняет.'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Ссылка t.me/…, @ник или Telegram ID
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResolve'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/athletes/{athlete_id}/documents/:
     post:
       operationId: upload_document
@@ -419,6 +497,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/manage/v1/athletes/search/:
+    get:
+      operationId: search_athletes
+      description: '«Добавить спортсмена» → «Найдено в базе»: карточки, федерации,
+        трансляции (BL-64).'
+      parameters:
+      - in: query
+        name: date_of_birth
+        schema:
+          type: string
+        description: ГГГГ-ММ-ДД
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: surname
+        schema:
+          type: string
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteSearch'
+          description: ''
   /api/manage/v1/athletes/similar/:
     get:
       operationId: similar_athletes
@@ -453,6 +562,89 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SimilarAthlete'
+          description: ''
+  /api/manage/v1/changes/:
+    get:
+      operationId: data_changes
+      description: '«Изменения данных» (BL-67): исправления из Кабинета на проверку.'
+      tags:
+      - changes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataChanges'
+          description: ''
+  /api/manage/v1/changes/{id}/accept/:
+    post:
+      operationId: data_change_accept
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - changes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/changes/{id}/reject/:
+    post:
+      operationId: data_change_reject
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - changes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewRejectRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
           description: ''
   /api/manage/v1/coach/:
     get:
@@ -584,6 +776,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DocumentLink'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/documents/{link_id}/make-current/:
+    post:
+      operationId: make_document_current
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: link_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - documents
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MakeCurrentResult'
           description: ''
         '400':
           content:
@@ -1259,6 +1485,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Representative'
+        external:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalLink'
+          description: Связанные спортсмены федераций (BL-64)
         season_documents:
           type: array
           items:
@@ -1283,6 +1514,7 @@ components:
       - date_of_birth
       - documents
       - duplicate
+      - external
       - first_season
       - first_season_label
       - former_clubs
@@ -1358,6 +1590,25 @@ components:
             type: integer
       required:
       - athlete_ids
+    AthleteSearch:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundCard'
+        federation:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundFederation'
+        live:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundLive'
+      required:
+      - cards
+      - federation
+      - live
     AthleteState:
       type: object
       properties:
@@ -1425,6 +1676,11 @@ components:
           type: array
           items:
             type: integer
+        external_athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: Спортсмен федерации — связь сохраняется при создании (BL-64)
     Attendance:
       type: object
       properties:
@@ -1571,6 +1827,102 @@ components:
           type: integer
       required:
       - count
+    DataChangeField:
+      type: object
+      properties:
+        field:
+          type: string
+        label:
+          type: string
+        old:
+          type: string
+        new:
+          type: string
+      required:
+      - field
+      - label
+      - new
+      - old
+    DataChangeItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        athlete_id:
+          type:
+          - integer
+          - 'null'
+        person_id:
+          type: integer
+        person:
+          type: string
+          description: Чьи сведения — ФИО сейчас
+        subject:
+          type: string
+          description: представитель или спортсмен
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeField'
+        comment:
+          type: string
+        status:
+          $ref: '#/components/schemas/DataChangeItemStatusEnum'
+        reject_reason:
+          type: string
+        submitted_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - athlete_id
+      - changes
+      - comment
+      - created_at
+      - id
+      - person
+      - person_id
+      - reject_reason
+      - reviewed_at
+      - status
+      - subject
+      - submitted_by
+    DataChangeItemStatusEnum:
+      enum:
+      - pending
+      - accepted
+      - rejected
+      type: string
+      description: '* `pending` - pending
+
+        * `accepted` - accepted
+
+        * `rejected` - rejected'
+    DataChanges:
+      type: object
+      properties:
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeItem'
+        decided:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataChangeItem'
+        reasons:
+          type: array
+          items:
+            type: string
+      required:
+      - decided
+      - pending
+      - reasons
     DocCell:
       type: object
       properties:
@@ -1669,8 +2021,23 @@ components:
           type: string
         expires_in:
           type: integer
+        content_type:
+          type: string
+          description: 'Тип для просмотра: PDF, картинка или application/octet-stream'
+        file_name:
+          type: string
+        direct:
+          type: boolean
+          description: Ссылка прямо на хранилище (S3), без сервера
+        fallback_url:
+          type: string
+          description: Та же ссылка через сервер (для pdf.js без CORS у хранилища)
       required:
+      - content_type
+      - direct
       - expires_in
+      - fallback_url
+      - file_name
       - url
     DocumentUpdate:
       type: object
@@ -1766,6 +2133,27 @@ components:
       - id
       - name
       - upcoming
+    ExternalLink:
+      type: object
+      properties:
+        id:
+          type: integer
+        source:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        profile_url:
+          type: string
+      required:
+      - birth_year
+      - full_name
+      - id
+      - profile_url
+      - source
     Features:
       type: object
       properties:
@@ -1861,6 +2249,116 @@ components:
       - left
       - name
       - needs_close
+    FoundCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        club:
+          type: string
+        status:
+          $ref: '#/components/schemas/FoundCardStatusEnum'
+        same_birth:
+          type: boolean
+      required:
+      - club
+      - date_of_birth
+      - id
+      - name
+      - same_birth
+      - status
+    FoundCardStatusEnum:
+      enum:
+      - member
+      - former
+      - external
+      - no_club
+      type: string
+      description: '* `member` - member
+
+        * `former` - former
+
+        * `external` - external
+
+        * `no_club` - no_club'
+    FoundFederation:
+      type: object
+      properties:
+        id:
+          type: integer
+        source:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        gender:
+          type: string
+        team:
+          type: string
+        region:
+          type: string
+        profile_url:
+          type: string
+        starts:
+          type: integer
+        last_start:
+          type:
+          - string
+          - 'null'
+          format: date
+        linked_athlete_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - birth_year
+      - full_name
+      - gender
+      - id
+      - last_start
+      - linked_athlete_ids
+      - profile_url
+      - region
+      - source
+      - starts
+      - team
+    FoundLive:
+      type: object
+      properties:
+        event_id:
+          type: integer
+        event:
+          type: string
+        date:
+          type: string
+        group:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        club:
+          type: string
+      required:
+      - birth_year
+      - club
+      - date
+      - event
+      - event_id
+      - full_name
+      - group
     GenderEnum:
       enum:
       - male
@@ -1869,6 +2367,59 @@ components:
       description: '* `male` - male
 
         * `female` - female'
+    GiveAccessRequest:
+      type: object
+      properties:
+        tg_id:
+          type: integer
+          minimum: 1
+        person_id:
+          type:
+          - integer
+          - 'null'
+        surname:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 100
+        middlename:
+          type: string
+          maxLength: 100
+        relation:
+          type: string
+          maxLength: 50
+      required:
+      - tg_id
+    GiveAccessResult:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/GiveAccessResultStatusEnum'
+        link:
+          type: string
+          description: Ссылка-приглашение (status=invited)
+        qr:
+          type: string
+          description: 'QR ссылки, data: URI (status=invited)'
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+      required:
+      - card
+      - link
+      - qr
+      - status
+    GiveAccessResultStatusEnum:
+      enum:
+      - granted
+      - already
+      - invited
+      type: string
+      description: '* `granted` - granted
+
+        * `already` - already
+
+        * `invited` - invited'
     GroupRef:
       type: object
       properties:
@@ -1915,6 +2466,17 @@ components:
       - actor
       - at
       - text
+    KindEnum:
+      enum:
+      - id
+      - username
+      - invalid
+      type: string
+      description: '* `id` - id
+
+        * `username` - username
+
+        * `invalid` - invalid'
     LeaveResult:
       type: object
       properties:
@@ -1930,6 +2492,19 @@ components:
       - card
       - group_ids
       - period_id
+    MakeCurrentResult:
+      type: object
+      properties:
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+        previous_id:
+          type:
+          - integer
+          - 'null'
+          description: Прежний действующий документ того же типа — для «Отменить»
+      required:
+      - card
+      - previous_id
     Me:
       type: object
       properties:
@@ -2057,6 +2632,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DocTypeOption'
+        relations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+          description: Кем представитель приходится спортсмену
         max_document_mb:
           type: integer
       required:
@@ -2067,6 +2647,7 @@ components:
       - max_document_mb
       - own_club_id
       - ranks
+      - relations
       - seasons
     PatchedAthleteWriteRequest:
       type: object
@@ -2099,6 +2680,11 @@ components:
           type: array
           items:
             type: integer
+        external_athlete_id:
+          type:
+          - integer
+          - 'null'
+          description: Спортсмен федерации — связь сохраняется при создании (BL-64)
     PatchedDocumentUpdateRequest:
       type: object
       properties:
@@ -2283,16 +2869,48 @@ components:
     Representative:
       type: object
       properties:
+        person_id:
+          type: integer
         name:
           type: string
         relation:
           type: string
         has_telegram:
           type: boolean
+        has_telegram_id:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/RepresentativeStatusEnum'
+        status_label:
+          type: string
       required:
       - has_telegram
+      - has_telegram_id
       - name
+      - person_id
       - relation
+      - status
+      - status_label
+    RepresentativeStatusEnum:
+      enum:
+      - active
+      - invited
+      - request
+      - expired
+      - none
+      - closed
+      type: string
+      description: '* `active` - active
+
+        * `invited` - invited
+
+        * `request` - request
+
+        * `expired` - expired
+
+        * `none` - none
+
+        * `closed` - closed'
     ReturnRequest:
       type: object
       properties:
@@ -2556,6 +3174,57 @@ components:
       - is_member
       - name
       - same_birth
+    SourceEnum:
+      enum:
+      - user
+      - chat
+      type: string
+      description: '* `user` - user
+
+        * `chat` - chat'
+    TelegramCandidate:
+      type: object
+      properties:
+        tg_id:
+          type: integer
+        name:
+          type: string
+        username:
+          type: string
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          description: 'user — писал боту; chat — участник чата
+
+
+            * `user` - user
+
+            * `chat` - chat'
+        has_account:
+          type: boolean
+      required:
+      - has_account
+      - name
+      - source
+      - tg_id
+      - username
+    TelegramResolve:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        tg_id:
+          type:
+          - integer
+          - 'null'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TelegramCandidate'
+      required:
+      - candidates
+      - kind
+      - tg_id
     Transfer:
       type: object
       properties:
