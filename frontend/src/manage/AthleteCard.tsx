@@ -1,7 +1,19 @@
-import { useEffect, useState } from "react";
-import type { AthleteCard } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import type { AthleteCard, AthleteWrite } from "./api";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
+import { AthleteForm, DocumentDialog, MergeDialog, PeriodDialog, type DocTarget } from "./Dialogs";
+import { errorText } from "./hooks";
 import { Icon } from "./icons";
+import { Modal } from "./Modal";
+import { PhotoDialog } from "./PhotoDialog";
+
+type Dialog =
+  | { kind: "edit" }
+  | { kind: "photo" }
+  | { kind: "merge" }
+  | { kind: "leave" }
+  | { kind: "document"; target: DocTarget }
+  | { kind: "period"; periodId?: number };
 
 type Tab = "main" | "documents" | "clubs" | "journal";
 const TABS: [Tab, string][] = [
@@ -23,10 +35,11 @@ export function AthleteDrawer({
   onClose: () => void;
   onChanged?: () => void;
 }) {
-  const { api } = useManage();
+  const { api, readOnly, toast } = useManage();
   const [card, setCard] = useState<AthleteCard | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>(documentsFirst ? "documents" : "main");
+  const [dialog, setDialog] = useState<Dialog | null>(null);
 
   useEffect(() => {
     api
@@ -36,24 +49,106 @@ export function AthleteDrawer({
   }, [api, athleteId]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !dialog && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, dialog]);
 
-  void onChanged;
+  /** Новое состояние карточки после действия; `undo` — обратная операция для кнопки «Отменить». */
+  const changed = useCallback(
+    (next: AthleteCard, text: string, undo?: () => Promise<unknown>) => {
+      setCard(next);
+      setDialog(null);
+      onChanged?.();
+      toast(
+        text,
+        undo &&
+          (() => {
+            undo()
+              .then(() => api.athlete(next.id))
+              .then((fresh) => {
+                setCard(fresh);
+                onChanged?.();
+                toast("Отменено");
+              })
+              .catch((e) => toast(errorText(e)));
+          }),
+      );
+    },
+    [api, onChanged, toast],
+  );
+
+  const leave = async () => {
+    if (!card) return;
+    try {
+      const result = await api.leave(card.id);
+      changed(result.card, "Отмечен уход из клуба", () =>
+        api.returnToClub(card.id, { period_id: result.period_id, group_ids: result.group_ids }),
+      );
+    } catch (e) {
+      setDialog(null);
+      toast(errorText(e));
+    }
+  };
+
+  const openDocument = async (linkId: number) => {
+    // окно открывается сразу (иначе браузер заблокирует), адрес — после выдачи ссылки
+    const win = window.open("", "_blank");
+    try {
+      const { url } = await api.documentLink(linkId);
+      if (win) {
+        win.opener = null;
+        win.location.href = url;
+      } else window.location.href = url;
+    } catch (e) {
+      win?.close();
+      toast(errorText(e));
+    }
+  };
+
+  const deletePeriod = async (periodId: number) => {
+    if (!card) return;
+    try {
+      const result = await api.deletePeriod(periodId);
+      changed(result.card, "Период удалён", () => api.addPeriod(card.id, result.before));
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+
+  const deletePhoto = async () => {
+    if (!card) return;
+    try {
+      changed(await api.deletePhoto(card.id), "Фото убрано");
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+
+  const editable = !readOnly;
   return (
     <>
-      <div className="scrim on" onClick={onClose} />
+      <div className="scrim on" onClick={() => !dialog && onClose()} />
       <aside className="open" role="dialog" aria-modal="true" aria-label="Карточка спортсмена">
         {error && <div className="db"><div className="err">{error}</div></div>}
         {!card && !error && <div className="loading">Загрузка…</div>}
         {card && (
           <>
             <div className="dh">
-              <span className="photo" aria-hidden="true">
-                {card.photo_url ? <img src={card.photo_url} alt="" /> : initials(card.surname, card.name)}
-              </span>
+              {editable ? (
+                <button
+                  type="button"
+                  className="photo"
+                  aria-label={card.photo_url ? "Заменить фото" : "Добавить фото"}
+                  onClick={() => setDialog({ kind: "photo" })}
+                >
+                  {card.photo_url ? <img src={card.photo_url} alt="" /> : initials(card.surname, card.name)}
+                </button>
+              ) : (
+                <span className="photo" aria-hidden="true">
+                  {card.photo_url ? <img src={card.photo_url} alt="" /> : initials(card.surname, card.name)}
+                </span>
+              )}
               <div style={{ flex: 1 }}>
                 <h2>
                   {card.surname} {card.name}
@@ -79,14 +174,152 @@ export function AthleteDrawer({
             </div>
             <div className="db">
               {tab === "main" && <MainTab card={card} />}
-              {tab === "documents" && <DocumentsTab card={card} />}
-              {tab === "clubs" && <ClubsTab card={card} />}
+              {tab === "documents" && (
+                <DocumentsTab
+                  card={card}
+                  editable={editable}
+                  onOpenFile={openDocument}
+                  onDialog={(target) => setDialog({ kind: "document", target })}
+                />
+              )}
+              {tab === "clubs" && (
+                <ClubsTab
+                  card={card}
+                  editable={editable}
+                  onEdit={(periodId) => setDialog({ kind: "period", periodId })}
+                  onDelete={deletePeriod}
+                />
+              )}
               {tab === "journal" && <JournalTab card={card} />}
             </div>
+            {editable && (
+              <div className="df">
+                {tab === "main" && (
+                  <>
+                    <button type="button" className="btn sm" onClick={() => setDialog({ kind: "edit" })}>
+                      <Icon name="edit" />
+                      Изменить
+                    </button>
+                    {card.photo_url && (
+                      <button type="button" className="btn sm" onClick={deletePhoto}>
+                        <Icon name="trash" />
+                        Убрать фото
+                      </button>
+                    )}
+                    {card.duplicate && (
+                      <button type="button" className="btn sm" onClick={() => setDialog({ kind: "merge" })}>
+                        <Icon name="layers" />
+                        Объединить карточки
+                      </button>
+                    )}
+                    {card.is_member ? (
+                      <button type="button" className="btn sm dang" onClick={() => setDialog({ kind: "leave" })}>
+                        <Icon name="out" />
+                        Отметить уход из клуба
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() =>
+                          api
+                            .returnToClub(card.id)
+                            .then((next) => changed(next, "Возвращён в состав"))
+                            .catch((e) => toast(errorText(e)))
+                        }
+                      >
+                        <Icon name="undo" />
+                        Вернуть в состав
+                      </button>
+                    )}
+                  </>
+                )}
+                {tab === "documents" && (
+                  <button type="button" className="btn sm" onClick={() => setDialog({ kind: "document", target: { type: "", mode: "upload" } })}>
+                    <Icon name="plus" />
+                    Другой документ
+                  </button>
+                )}
+                {tab === "clubs" && (
+                  <button type="button" className="btn sm" onClick={() => setDialog({ kind: "period" })}>
+                    <Icon name="plus" />
+                    Добавить период
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </aside>
+      {card && dialog?.kind === "edit" && (
+        <AthleteForm
+          card={card}
+          onClose={() => setDialog(null)}
+          onSaved={(next, before) =>
+            changed(
+              next,
+              "Карточка сохранена",
+              before && Object.keys(before).length ? () => api.updateAthlete(card.id, before as Partial<AthleteWrite>) : undefined,
+            )
+          }
+        />
+      )}
+      {card && dialog?.kind === "photo" && (
+        <PhotoDialog card={card} onClose={() => setDialog(null)} onSaved={(next) => changed(next, "Фото сохранено")} />
+      )}
+      {card && dialog?.kind === "merge" && (
+        <MergeDialog
+          card={card}
+          onClose={() => setDialog(null)}
+          onMerged={() =>
+            api.athlete(card.id).then((next) => changed(next, "Карточки объединены"), (e) => toast(errorText(e)))
+          }
+        />
+      )}
+      {card && dialog?.kind === "document" && (
+        <DocumentDialog
+          card={card}
+          target={dialog.target}
+          onClose={() => setDialog(null)}
+          onSaved={(next, undo) => changed(next, dialog.target.mode === "edit" ? "Документ изменён" : "Документ загружен", undo)}
+        />
+      )}
+      {card && dialog?.kind === "period" && (
+        <PeriodDialog
+          card={card}
+          periodId={dialog.periodId}
+          onClose={() => setDialog(null)}
+          onSaved={(next, undo) => changed(next, dialog.periodId ? "Период изменён" : "Период добавлен", undo)}
+        />
+      )}
+      {card && dialog?.kind === "leave" && (
+        <LeaveConfirm card={card} onClose={() => setDialog(null)} onConfirm={leave} />
+      )}
     </>
+  );
+}
+
+function LeaveConfirm({ card, onClose, onConfirm }: { card: AthleteCard; onClose: () => void; onConfirm: () => void }) {
+  return (
+    <Modal
+      title="Отметить уход из клуба"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Отмена
+          </button>
+          <button type="button" className="btn pri" onClick={onConfirm}>
+            Отметить уход
+          </button>
+        </>
+      }
+    >
+      <p style={{ margin: 0 }}>
+        {card.surname} {card.name}: период в клубе закроется сегодняшней датой, спортсмен уйдёт из групп, у представителей
+        закроется доступ к Кабинету. Документы и история остаются.
+      </p>
+    </Modal>
   );
 }
 
@@ -126,7 +359,17 @@ function MainTab({ card }: { card: AthleteCard }) {
   );
 }
 
-function DocumentsTab({ card }: { card: AthleteCard }) {
+function DocumentsTab({
+  card,
+  editable,
+  onOpenFile,
+  onDialog,
+}: {
+  card: AthleteCard;
+  editable: boolean;
+  onOpenFile: (linkId: number) => void;
+  onDialog: (target: DocTarget) => void;
+}) {
   return (
     <>
       {card.season_documents.map((d) => (
@@ -135,25 +378,55 @@ function DocumentsTab({ card }: { card: AthleteCard }) {
           <div className="t">
             <b>{d.label}</b>
             <small>{d.paper_original && !d.has_file ? "бумажный оригинал у клуба" : d.has_file ? "файл есть" : ""}</small>
+            <span className={`pill ${STATUS_CLASS[d.status] ?? "none"}`}>{d.text}</span>
           </div>
-          <span className={`pill ${STATUS_CLASS[d.status] ?? "none"}`}>{d.text}</span>
+          <div className="row-acts">
+            {d.link_id && d.has_file && (
+              <button type="button" className="btn sm" aria-label={`${d.label}: открыть`} onClick={() => onOpenFile(d.link_id!)}>
+                <Icon name="eye" />
+                Открыть
+              </button>
+            )}
+            {editable && d.link_id && (
+              <button type="button" className="ib" aria-label={`${d.label}: изменить`} onClick={() => onDialog({ type: d.type, linkId: d.link_id, mode: "edit" })}>
+                <Icon name="edit" />
+              </button>
+            )}
+            {editable && (
+              <button
+                type="button"
+                className="btn sm"
+                aria-label={`${d.label}: ${d.link_id ? "заменить" : "загрузить"}`}
+                onClick={() => onDialog({ type: d.type, mode: "upload" })}
+              >
+                <Icon name={d.link_id ? "swap" : "up"} />
+                {d.link_id ? "Заменить" : "Загрузить"}
+              </button>
+            )}
+          </div>
         </div>
       ))}
-      {card.documents.some((d) => !d.is_actual) && (
+      {card.documents.some((d) => !d.is_actual || !card.season_documents.some((s) => s.type === d.type)) && (
         <>
-          <h3 style={{ fontSize: 14, margin: "16px 0 4px" }} className="muted">История</h3>
+          <h3 style={{ fontSize: 14, margin: "16px 0 4px" }} className="muted">Другие и прежние</h3>
           {card.documents
-            .filter((d) => !d.is_actual)
+            .filter((d) => !d.is_actual || !card.season_documents.some((s) => s.type === d.type))
             .map((d) => (
               <div className="doc" key={d.id}>
-                <Icon name="clock" />
+                <Icon name={d.is_actual ? "file" : "clock"} />
                 <div className="t">
                   {d.label}
                   <small>
                     {d.file_name || "без файла"} · добавлен {formatDate(d.created_at)}
                     {d.valid_until ? ` · до ${formatDate(d.valid_until)}` : ""}
+                    {d.comment ? ` · ${d.comment}` : ""}
                   </small>
                 </div>
+                {d.has_file && (
+                  <button type="button" className="ib" aria-label={`${d.label}: открыть файл от ${formatDate(d.created_at)}`} onClick={() => onOpenFile(d.id)}>
+                    <Icon name="eye" />
+                  </button>
+                )}
               </div>
             ))}
         </>
@@ -162,7 +435,17 @@ function DocumentsTab({ card }: { card: AthleteCard }) {
   );
 }
 
-function ClubsTab({ card }: { card: AthleteCard }) {
+function ClubsTab({
+  card,
+  editable,
+  onEdit,
+  onDelete,
+}: {
+  card: AthleteCard;
+  editable: boolean;
+  onEdit: (periodId: number) => void;
+  onDelete: (periodId: number) => void;
+}) {
   if (card.periods.length === 0) return <p className="muted">Истории клубов нет — клуб не указан.</p>;
   return (
     <div className="tl">
@@ -176,6 +459,16 @@ function ClubsTab({ card }: { card: AthleteCard }) {
             </small>
             {p.note && <small>{p.note}</small>}
           </div>
+          {editable && (
+            <>
+              <button type="button" className="ib" aria-label={`Изменить период: ${p.club}`} onClick={() => onEdit(p.id)}>
+                <Icon name="edit" />
+              </button>
+              <button type="button" className="ib" aria-label={`Удалить период: ${p.club}`} onClick={() => onDelete(p.id)}>
+                <Icon name="trash" />
+              </button>
+            </>
+          )}
         </div>
       ))}
     </div>

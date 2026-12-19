@@ -1,0 +1,179 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ManageApi, type AthleteCard } from "./api";
+import { ManageApp } from "./App";
+import { card, me, roster } from "./testData";
+
+const options = {
+  clubs: [
+    { id: 1, name: "Тестовый клуб" },
+    { id: 2, name: "Другой клуб" },
+  ],
+  own_club_id: 1,
+  groups: [{ id: 1, name: "Группа А" }],
+  ranks: [{ value: "II", label: "II" }],
+  first_seasons: [{ value: "unknown", label: "Не указан" }],
+  seasons: [
+    { value: "2026-2027", label: "2026/27" },
+    { value: "2025-2026", label: "2025/26" },
+  ],
+  doc_types: [
+    { value: "medical_certificate", label: "Медицинская справка", dated: true },
+    { value: "insurance", label: "Страховка", dated: true },
+    { value: "birth_certificate", label: "Свидетельство", dated: false },
+    { value: "oms", label: "Полис ОМС", dated: false },
+  ],
+  max_document_mb: 20,
+};
+
+type Call = { method: string; url: string; body: unknown };
+
+function setup(routes: Record<string, (body: unknown) => unknown> = {}) {
+  const calls: Call[] = [];
+  let current: AthleteCard = structuredClone(card);
+  const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, url, body });
+    const key = `${method} ${url.replace("/api/manage/v1", "")}`;
+    const handler = routes[key];
+    let data: unknown;
+    if (handler) data = handler(body);
+    else if (url.includes("/me/")) data = me;
+    else if (url.includes("/options/")) data = options;
+    else if (url.includes("/roster/")) data = roster;
+    else if (url.includes("/similar/")) data = [];
+    else data = current;
+    if (data && typeof data === "object" && "status" in (data as object) && (data as { status: number }).status >= 400) {
+      const err = data as { status: number; detail: string };
+      return new Response(JSON.stringify({ detail: err.detail }), { status: err.status });
+    }
+    if (data && typeof data === "object" && "card" in (data as object)) current = (data as { card: AthleteCard }).card;
+    else if (data && typeof data === "object" && "periods" in (data as object)) current = data as AthleteCard;
+    return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  render(
+    <MemoryRouter initialEntries={["/athletes/1"]}>
+      <ManageApp api={new ManageApi(fetchImpl)} />
+    </MemoryRouter>,
+  );
+  return calls;
+}
+
+const drawer = () => screen.findByRole("dialog", { name: "Карточка спортсмена" });
+
+beforeEach(() => {
+  document.cookie = "csrftoken=synthetic-csrf";
+});
+
+describe("кабинет менеджера: действия", () => {
+  it("правка карточки и отмена", async () => {
+    const calls = setup({
+      "PATCH /athletes/1/edit/": (body) => {
+        const b = body as { surname: string };
+        return { card: { ...card, surname: b.surname }, before: b.surname === "Альфова" ? {} : { surname: "Альфова" } };
+      },
+    });
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Изменить" }));
+    const form = await screen.findByRole("dialog", { name: "Изменить карточку" });
+    fireEvent.change(within(form).getByLabelText("Фамилия"), { target: { value: "Гаммова" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Сохранить" }));
+    expect(await screen.findByText("Карточка сохранена")).toBeInTheDocument();
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect((patch.body as { surname: string }).surname).toBe("Гаммова");
+    fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "PATCH")[1]!.body).toEqual({ surname: "Альфова" });
+  });
+
+  it("уход из клуба — подтверждение, запрос, отмена возвращает период и группы", async () => {
+    const calls = setup({
+      "POST /athletes/1/leave/": () => ({ card: { ...card, is_member: false, groups: [] }, period_id: 1, group_ids: [1] }),
+      "POST /athletes/1/return/": () => card,
+    });
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Отметить уход из клуба" }));
+    const confirm = await screen.findByRole("dialog", { name: "Отметить уход из клуба" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Отметить уход" }));
+    expect(await screen.findByText("Отмечен уход из клуба")).toBeInTheDocument();
+    expect(within(await drawer()).getByText("не в составе")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/return/"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/return/"))!.body).toEqual({ period_id: 1, group_ids: [1] });
+    const leave = calls.find((c) => c.url.endsWith("/leave/"))!;
+    expect(leave.method).toBe("POST");
+  });
+
+  it("загрузка документа: без файла и отметки — подсказка; с файлом — multipart", async () => {
+    const calls = setup({ "POST /athletes/1/documents/": () => card });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Полис ОМС: загрузить" }));
+    const dialog = await screen.findByRole("dialog", { name: "Полис ОМС: загрузить" });
+    expect(within(dialog).queryByLabelText("Действует до")).toBeNull(); // у ОМС нет срока
+    fireEvent.click(within(dialog).getByRole("button", { name: "Загрузить" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("бумажный оригинал");
+    const file = new File(["%PDF-1.4"], "oms.pdf", { type: "application/pdf" });
+    fireEvent.change(within(dialog).getByLabelText("Файл документа"), { target: { files: [file] } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Загрузить" }));
+    expect(await screen.findByText("Документ загружен")).toBeInTheDocument();
+    const upload = calls.find((c) => c.url.endsWith("/documents/"))!;
+    const form = upload.body as FormData;
+    expect(form.get("doc_type")).toBe("oms");
+    expect((form.get("file") as File).name).toBe("oms.pdf");
+  });
+
+  it("открыть документ — ссылка выдаётся по запросу", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue({ opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window);
+    const calls = setup({ "POST /documents/1/link/": () => ({ url: "/api/manage/v1/documents/file/tok/", expires_in: 300 }) });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "Документы" }));
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Медицинская справка: открыть" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/link/"))).toBe(true));
+    const win = open.mock.results[0]!.value as { location: { href: string } };
+    await waitFor(() => expect(win.location.href).toBe("/api/manage/v1/documents/file/tok/"));
+    open.mockRestore();
+  });
+
+  it("ошибка сервера показывается в окне", async () => {
+    setup({ "POST /athletes/1/periods/": () => ({ status: 400, detail: "У спортсмена может быть только один открытый период." }) });
+    fireEvent.click(await within(await drawer()).findByRole("tab", { name: "История клубов" }));
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Добавить период" }));
+    const dialog = await screen.findByRole("dialog", { name: "Добавить период" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Сохранить" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("только один открытый период");
+  });
+
+  it("CSRF-заголовок на изменяющих запросах", async () => {
+    const api = new ManageApi(
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        expect((init?.headers as Record<string, string>)["X-CSRFToken"]).toBe("synthetic-csrf");
+        return new Response("{}", { status: 200 });
+      }),
+    );
+    await api.leave(1);
+  });
+
+  it("новый спортсмен: подсказка похожих карточек", async () => {
+    const calls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      calls.push(url);
+      const data = url.includes("/similar/")
+        ? [{ id: 9, name: "Альфова Синтетик", date_of_birth: "2014-02-03", club: "Тестовый клуб", is_member: true, same_birth: true }]
+        : url.includes("/me/")
+          ? me
+          : url.includes("/options/")
+            ? options
+            : roster;
+      return new Response(JSON.stringify(data), { status: 200 });
+    });
+    render(
+      <MemoryRouter>
+        <ManageApp api={new ManageApi(fetchImpl)} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Добавить спортсмена" }));
+    const dialog = await screen.findByRole("dialog", { name: "Новый спортсмен" });
+    fireEvent.change(within(dialog).getByLabelText("Фамилия"), { target: { value: "Альфова" } });
+    expect(await within(dialog).findByText(/та же дата рождения/, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(calls.some((u) => u.includes("/athletes/similar/?surname="))).toBe(true);
+  });
+});

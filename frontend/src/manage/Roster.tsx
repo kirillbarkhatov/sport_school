@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { DocCell, Roster, RosterRow } from "./api";
 import { AthleteDrawer } from "./AthleteCard";
+import { AthleteForm } from "./Dialogs";
 import { formatDate, initials, STATUS_CLASS, useManage } from "./context";
 import { Icon } from "./icons";
 import { matches } from "./filters";
@@ -16,13 +17,14 @@ const FILTERS = [
   { value: "duplicate", label: "Две карточки" },
 ];
 export function RosterPage() {
-  const { api, season, readOnly } = useManage();
+  const { api, season, readOnly, toast } = useManage();
   const [data, setData] = useState<Roster | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
   const [filter, setFilter] = useState("");
   const [docTab, setDocTab] = useState(false);
+  const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -67,7 +69,12 @@ export function RosterPage() {
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Состав {data.season_label}</h1>
-        {!readOnly && <span className="muted">{data.summary.total} спортсменов</span>}
+        {!readOnly && (
+          <button type="button" className="btn pri" onClick={() => setCreating(true)}>
+            <Icon name="plus" />
+            Добавить спортсмена
+          </button>
+        )}
       </div>
       <Summary data={data} onFilter={setFilter} />
       <div className="tools">
@@ -103,6 +110,21 @@ export function RosterPage() {
           documentsFirst={docTab}
           onClose={() => navigate("/")}
           onChanged={load}
+        />
+      )}
+      {creating && (
+        <AthleteForm
+          onClose={() => setCreating(false)}
+          onOpen={(athleteId) => {
+            setCreating(false);
+            open(athleteId);
+          }}
+          onSaved={(card) => {
+            setCreating(false);
+            load();
+            toast("Спортсмен добавлен в состав");
+            open(card.id);
+          }}
         />
       )}
     </>

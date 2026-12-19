@@ -167,3 +167,137 @@ class AthleteCardSerializer(serializers.Serializer):
     periods = PeriodSerializer(many=True)
     journal = JournalEntrySerializer(many=True)
     duplicate = serializers.BooleanField()
+
+
+# --- C3: справочники и запись -----------------------------------------------------------------------------
+
+
+class OptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class RefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class DocTypeOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+    dated = serializers.BooleanField(help_text="У документа есть срок действия")
+
+
+class OptionsSerializer(serializers.Serializer):
+    clubs = RefSerializer(many=True)
+    own_club_id = serializers.IntegerField(allow_null=True)
+    groups = RefSerializer(many=True)
+    ranks = OptionSerializer(many=True)
+    first_seasons = OptionSerializer(many=True)
+    seasons = OptionSerializer(many=True)
+    doc_types = DocTypeOptionSerializer(many=True)
+    max_document_mb = serializers.IntegerField()
+
+
+class SimilarAthleteSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    club = serializers.CharField()
+    is_member = serializers.BooleanField()
+    same_birth = serializers.BooleanField()
+
+
+class AthleteWriteSerializer(serializers.Serializer):
+    surname = serializers.CharField(max_length=100, required=False)
+    name = serializers.CharField(max_length=100, required=False)
+    middlename = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    date_of_birth = serializers.DateField(required=False, allow_null=True)
+    gender = serializers.ChoiceField(choices=["male", "female"], required=False)
+    rank = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    first_season = serializers.CharField(max_length=9, required=False, allow_blank=True)
+    group_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+
+
+class AthleteStateSerializer(serializers.Serializer):
+    surname = serializers.CharField(required=False)
+    name = serializers.CharField(required=False)
+    middlename = serializers.CharField(required=False)
+    date_of_birth = serializers.DateField(required=False, allow_null=True)
+    gender = serializers.CharField(required=False)
+    rank = serializers.CharField(required=False)
+    first_season = serializers.CharField(required=False)
+    group_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+
+
+class AthleteUpdateResultSerializer(serializers.Serializer):
+    card = AthleteCardSerializer()
+    before = AthleteStateSerializer(help_text="Прежние значения изменённых полей — для отмены")
+
+
+class LeaveResultSerializer(serializers.Serializer):
+    card = AthleteCardSerializer()
+    period_id = serializers.IntegerField()
+    group_ids = serializers.ListField(child=serializers.IntegerField())
+
+
+class ReturnSerializer(serializers.Serializer):
+    period_id = serializers.IntegerField(required=False, allow_null=True, help_text="Снова открыть этот период")
+    group_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+
+
+class MergeRequestSerializer(serializers.Serializer):
+    drop_id = serializers.IntegerField(help_text="Карточка, которая вливается в эту и удаляется")
+    dry_run = serializers.BooleanField(default=True)
+
+
+class MergeResultSerializer(serializers.Serializer):
+    keep = serializers.IntegerField()
+    drop = serializers.IntegerField()
+    moved = serializers.DictField(child=serializers.IntegerField())
+    dropped = serializers.DictField(child=serializers.IntegerField())
+    dry_run = serializers.BooleanField()
+
+
+class DocumentUploadSerializer(serializers.Serializer):
+    doc_type = serializers.CharField()
+    file = serializers.FileField(required=False, help_text="PDF, JPG, PNG, HEIC до 20 МБ")
+    valid_until = serializers.DateField(required=False, allow_null=True)
+    issued_at = serializers.DateField(required=False, allow_null=True)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    paper_original = serializers.BooleanField(required=False, default=False)
+
+
+class DocumentUpdateSerializer(serializers.Serializer):
+    valid_until = serializers.DateField(required=False, allow_null=True)
+    issued_at = serializers.DateField(required=False, allow_null=True)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    paper_original = serializers.BooleanField(required=False)
+
+
+class DocumentUpdateResultSerializer(serializers.Serializer):
+    card = AthleteCardSerializer()
+    before = DocumentUpdateSerializer(help_text="Прежние значения — для отмены")
+
+
+class DocumentLinkSerializer(serializers.Serializer):
+    url = serializers.CharField()
+    expires_in = serializers.IntegerField()
+
+
+class PeriodWriteSerializer(serializers.Serializer):
+    club_id = serializers.IntegerField(required=False, allow_null=True, help_text="Пусто — «без клуба»")
+    season_from = serializers.CharField(required=False, allow_blank=True, max_length=9)
+    season_to = serializers.CharField(required=False, allow_blank=True, max_length=9)
+    date_from = serializers.DateField(required=False, allow_null=True)
+    date_to = serializers.DateField(required=False, allow_null=True)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+class PeriodResultSerializer(serializers.Serializer):
+    card = AthleteCardSerializer()
+    before = PeriodWriteSerializer(help_text="Прежние значения — для отмены")
+
+
+class PhotoUploadSerializer(serializers.Serializer):
+    photo = serializers.FileField(help_text="Обрезанный на клиенте кадр, JPG или PNG")

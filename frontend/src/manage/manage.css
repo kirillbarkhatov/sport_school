@@ -148,3 +148,15 @@ dialog::backdrop{background:rgba(8,14,28,.5)}
 .loading{padding:40px;text-align:center;color:var(--mute)}
 @media (max-width:640px){.tools .sel{width:100%}.search{max-width:none}}
 @media (prefers-reduced-motion:reduce){aside{transition:none}}
+/* modal (C3) */
+.modal-scrim{position:fixed;inset:0;background:rgba(8,14,28,.5);z-index:30;display:grid;place-items:center;padding:12px}
+.modal{border-radius:18px;width:min(560px,100%);background:var(--card);color:var(--ink);box-shadow:var(--shadow);max-height:calc(100vh - 24px);display:flex;flex-direction:column}
+.similar{display:flex;flex-direction:column;gap:6px}
+.similar button{display:flex;justify-content:space-between;gap:8px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;cursor:pointer;color:var(--ink)}
+.similar button:hover{border-color:var(--brand)}
+.crop{position:relative;width:min(280px,100%);aspect-ratio:1;margin:0 auto;overflow:hidden;border-radius:14px;background:var(--soft);touch-action:none;cursor:grab}
+.crop img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;pointer-events:none}
+.crop::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(8,14,28,.55);pointer-events:none}
+.photo img,.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.row-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.doc .row-acts{margin:0}
