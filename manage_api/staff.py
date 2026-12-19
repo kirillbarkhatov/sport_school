@@ -26,6 +26,10 @@ ACCESS_ACTIONS = {
     "access_request_rejected": "Заявка отклонена",
     "access_request_postponed": "Заявка отложена",
     "access_revoked": "Доступ закрыт",
+    "access_granted": "Доступ выдан",
+    "access_representative_created": "Добавлен представитель",
+    "access_telegram_id_set": "Записан Telegram ID",
+    "access_family_created": "Создана семья",
 }
 
 

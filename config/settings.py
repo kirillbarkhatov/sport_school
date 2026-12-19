@@ -336,6 +336,14 @@ TELEGRAM_DOC_IMPORT_CHAT_IDS = [
     for chat_id in os.getenv("TELEGRAM_DOC_IMPORT_CHAT_IDS", "").split(",")
     if chat_id.strip().lstrip("-").isdigit()
 ]
+# Групповые чаты клуба, участникам которых бот предлагает онбординг (BL-66; раньше были зашиты в код)
+TELEGRAM_ONBOARDING_CHAT_IDS = frozenset(
+    int(chat_id.strip())
+    for chat_id in os.getenv(
+        "TELEGRAM_ONBOARDING_CHAT_IDS", "-1002102842870,-1003506899595,-1003528047322"
+    ).split(",")
+    if chat_id.strip().lstrip("-").isdigit()
+)
 _telegram_doc_ext = [
     ext.strip().lower().lstrip(".")
     for ext in os.getenv("TELEGRAM_DOC_IMPORT_ALLOWED_EXTENSIONS", "pdf,doc,docx").split(",")

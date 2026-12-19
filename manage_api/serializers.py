@@ -103,9 +103,36 @@ class GroupRefSerializer(serializers.Serializer):
 
 
 class RepresentativeSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
     name = serializers.CharField()
     relation = serializers.CharField()
     has_telegram = serializers.BooleanField()
+    has_telegram_id = serializers.BooleanField()
+    status = serializers.ChoiceField(choices=["active", "invited", "request", "expired", "none", "closed"])
+    status_label = serializers.CharField()
+
+
+class TelegramCandidateSerializer(serializers.Serializer):
+    tg_id = serializers.IntegerField()
+    name = serializers.CharField()
+    username = serializers.CharField()
+    source = serializers.ChoiceField(choices=["user", "chat"], help_text="user — писал боту; chat — участник чата")
+    has_account = serializers.BooleanField()
+
+
+class TelegramResolveSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["id", "username", "invalid"])
+    tg_id = serializers.IntegerField(allow_null=True)
+    candidates = TelegramCandidateSerializer(many=True)
+
+
+class GiveAccessSerializer(serializers.Serializer):
+    tg_id = serializers.IntegerField(min_value=1)
+    person_id = serializers.IntegerField(required=False, allow_null=True)
+    surname = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    middlename = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    relation = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
 
 class AthleteDocumentSerializer(serializers.Serializer):
@@ -198,6 +225,7 @@ class OptionsSerializer(serializers.Serializer):
     first_seasons = OptionSerializer(many=True)
     seasons = OptionSerializer(many=True)
     doc_types = DocTypeOptionSerializer(many=True)
+    relations = OptionSerializer(many=True, help_text="Кем представитель приходится спортсмену")
     max_document_mb = serializers.IntegerField()
 
 
@@ -280,6 +308,13 @@ class DocumentUpdateSerializer(serializers.Serializer):
 class DocumentUpdateResultSerializer(serializers.Serializer):
     card = AthleteCardSerializer()
     before = DocumentUpdateSerializer(help_text="Прежние значения — для отмены")
+
+
+class GiveAccessResultSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["granted", "already", "invited"])
+    link = serializers.CharField(help_text="Ссылка-приглашение (status=invited)")
+    qr = serializers.CharField(help_text="QR ссылки, data: URI (status=invited)")
+    card = AthleteCardSerializer()
 
 
 class MakeCurrentResultSerializer(serializers.Serializer):

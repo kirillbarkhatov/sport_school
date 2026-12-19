@@ -24,6 +24,10 @@ const options = {
     { value: "birth_certificate", label: "Свидетельство", dated: false },
     { value: "oms", label: "Полис ОМС", dated: false },
   ],
+  relations: [
+    { value: "mother", label: "Мама" },
+    { value: "father", label: "Папа" },
+  ],
   max_document_mb: 20,
 };
 
@@ -171,6 +175,42 @@ describe("кабинет менеджера: действия", () => {
     expect(await screen.findByText("Документ сделан действующим")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/documents/1/make-current/"))).toBe(true));
+  });
+
+  it("«Дать доступ»: ID → представитель семьи → доступ; ник → подтверждение кандидата (BL-66)", async () => {
+    const granted = { ...card, representatives: [{ ...card.representatives[0]!, status: "active", status_label: "есть доступ" }] };
+    const calls = setup({
+      "GET /athletes/1/access/resolve/?q=123456": () => ({ kind: "id", tg_id: 123456, candidates: [] }),
+      "GET /athletes/1/access/resolve/?q=%40nick": () => ({
+        kind: "username",
+        tg_id: null,
+        candidates: [{ tg_id: 777, name: "Кандидат", username: "nick", source: "chat", has_account: false }],
+      }),
+      "POST /athletes/1/access/": (body) =>
+        (body as { tg_id: number }).tg_id === 777
+          ? { status: "invited", link: "https://t.me/bot?start=inv_x", qr: "", card }
+          : { status: "granted", link: "", qr: "", card: granted },
+    });
+    fireEvent.click(await within(await drawer()).findByRole("button", { name: "Родитель Тест: дать доступ" }));
+    let dialog = await screen.findByRole("dialog", { name: "Дать доступ" });
+    fireEvent.change(within(dialog).getByLabelText(/ссылка, @ник или ID/), { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    expect(await within(dialog).findByText(/будет приглашение/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Дать доступ" }));
+    expect(await screen.findByText("Доступ выдан")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/access/"))!.body).toEqual({ tg_id: 123456, person_id: 11 });
+    expect(within(await drawer()).getByText("есть доступ")).toBeInTheDocument();
+
+    // ник: без подтверждения кнопка недоступна
+    fireEvent.click(within(await drawer()).getByRole("button", { name: "Дать доступ…" }));
+    dialog = await screen.findByRole("dialog", { name: "Дать доступ" });
+    fireEvent.change(within(dialog).getByLabelText(/ссылка, @ник или ID/), { target: { value: "@nick" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Найти" }));
+    const radio = await within(dialog).findByRole("radio");
+    expect(within(dialog).getByRole("button", { name: "Дать доступ" })).toBeDisabled();
+    fireEvent.click(radio);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Дать доступ" }));
+    expect(await screen.findByDisplayValue("https://t.me/bot?start=inv_x")).toBeInTheDocument();
   });
 
   it("ошибка сервера показывается в окне", async () => {

@@ -15,6 +15,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from access import representatives
 from access import services as access_services
 from access.models import RepresentativeInvitation
 from access.services import audit
@@ -202,6 +203,11 @@ class OptionsView(ManageView):
                 "first_seasons": [{"value": v, "label": label} for v, label in seasons.first_season_choices()],
                 "seasons": [{"value": v, "label": seasons.label(v)} for v in seasons.seasons_back(30)],
                 "doc_types": [{"value": t.value, "label": t.label, "dated": t in ds.DATED} for t in DocumentType],
+                "relations": [
+                    {"value": v, "label": label}
+                    for v, label in FamilyMember.FAMILY_RELATION
+                    if v in access_services.REPRESENTATIVE_RELATIONS
+                ],
                 "max_document_mb": files.MAX_DOCUMENT_MB,
             }
         )
@@ -754,6 +760,58 @@ class AccessView(ManageView):
     def get(self, request):
         q = (request.query_params.get("q") or "").strip()
         return Response(staff.access(self.organization, q=q, status=request.query_params.get("status") or ""))
+
+
+class AthleteAccessResolveView(WriteView):
+    """«Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66). Ничего не меняет."""
+
+    @extend_schema(
+        operation_id="athlete_access_resolve",
+        parameters=[OpenApiParameter("q", str, description="Ссылка t.me/…, @ник или Telegram ID")],
+        responses={200: s.TelegramResolveSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request, athlete_id: int):
+        self.athlete(athlete_id)
+        resolved = representatives.resolve_telegram(request.query_params.get("q") or "")
+        return Response(
+            {
+                "kind": resolved.kind,
+                "tg_id": resolved.tg_id,
+                "candidates": [vars(c) for c in resolved.candidates],
+            }
+        )
+
+
+class AthleteAccessView(WriteView):
+    """«Дать доступ» представителю по подтверждённому Telegram ID (BL-66)."""
+
+    @extend_schema(
+        operation_id="athlete_give_access",
+        request=s.GiveAccessSerializer,
+        responses={200: s.GiveAccessResultSerializer, 400: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int):
+        athlete = self.athlete(athlete_id)
+        data = self.input(s.GiveAccessSerializer)
+        try:
+            result = representatives.give_access(
+                athlete,
+                tg_id=data["tg_id"],
+                actor=request.user,
+                person_id=data.get("person_id"),
+                new={k: data.get(k, "") for k in ("surname", "name", "middlename", "relation")},
+            )
+        except access_services.AccessError as exc:
+            return _bad(exc)
+        link = bot_start_link(result.invitation_token) if result.invitation_token else ""
+        return Response(
+            {
+                "status": result.status,
+                "link": link,
+                "qr": qr_data_uri(link) if link else "",
+                "card": self.card(athlete),
+            }
+        )
 
 
 class AccessActionView(WriteView):

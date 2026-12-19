@@ -19,6 +19,9 @@ export type MergeResult = Schemas["MergeResult"];
 export type DocumentUpdate = Schemas["PatchedDocumentUpdateRequest"];
 export type DocumentUpdateResult = Schemas["DocumentUpdateResult"];
 export type MakeCurrentResult = Schemas["MakeCurrentResult"];
+export type TelegramResolve = Schemas["TelegramResolve"];
+export type GiveAccess = Schemas["GiveAccessRequest"];
+export type GiveAccessResult = Schemas["GiveAccessResult"];
 export type PeriodWrite = Schemas["PatchedPeriodWriteRequest"];
 export type PeriodResult = Schemas["PeriodResult"];
 export type UnboundList = Schemas["UnboundList"];
@@ -137,6 +140,14 @@ export class ManageApi {
 
   updateDocument(linkId: number, data: DocumentUpdate) {
     return this.request<DocumentUpdateResult>("PATCH", `/documents/${linkId}/`, data);
+  }
+
+  resolveTelegram(id: number, q: string) {
+    return this.request<TelegramResolve>("GET", `/athletes/${id}/access/resolve/?q=${encodeURIComponent(q)}`);
+  }
+
+  giveAccess(id: number, data: GiveAccess) {
+    return this.request<GiveAccessResult>("POST", `/athletes/${id}/access/`, data);
   }
 
   makeDocumentCurrent(linkId: number) {

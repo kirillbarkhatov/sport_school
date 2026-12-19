@@ -70,6 +70,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/athletes/{athlete_id}/access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description «Дать доступ» представителю по подтверждённому Telegram ID (BL-66). */
+        post: operations["athlete_give_access"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/access/resolve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description «Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66). Ничего не меняет. */
+        get: operations["athlete_access_resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/{athlete_id}/documents/": {
         parameters: {
             query?: never;
@@ -863,6 +897,29 @@ export interface components {
          * @enum {string}
          */
         GenderEnum: "male" | "female";
+        GiveAccessRequest: {
+            tg_id: number;
+            person_id?: number | null;
+            surname?: string;
+            name?: string;
+            middlename?: string;
+            relation?: string;
+        };
+        GiveAccessResult: {
+            status: components["schemas"]["GiveAccessResultStatusEnum"];
+            /** @description Ссылка-приглашение (status=invited) */
+            link: string;
+            /** @description QR ссылки, data: URI (status=invited) */
+            qr: string;
+            card: components["schemas"]["AthleteCard"];
+        };
+        /**
+         * @description * `granted` - granted
+         *     * `already` - already
+         *     * `invited` - invited
+         * @enum {string}
+         */
+        GiveAccessResultStatusEnum: "granted" | "already" | "invited";
         GroupRef: {
             id: number;
             name: string;
@@ -883,6 +940,13 @@ export interface components {
             text: string;
             actor: string;
         };
+        /**
+         * @description * `id` - id
+         *     * `username` - username
+         *     * `invalid` - invalid
+         * @enum {string}
+         */
+        KindEnum: "id" | "username" | "invalid";
         LeaveResult: {
             card: components["schemas"]["AthleteCard"];
             period_id: number;
@@ -940,6 +1004,8 @@ export interface components {
             first_seasons: components["schemas"]["Option"][];
             seasons: components["schemas"]["Option"][];
             doc_types: components["schemas"]["DocTypeOption"][];
+            /** @description Кем представитель приходится спортсмену */
+            relations: components["schemas"]["Option"][];
             max_document_mb: number;
         };
         PatchedAthleteWriteRequest: {
@@ -1028,10 +1094,24 @@ export interface components {
             name: string;
         };
         Representative: {
+            person_id: number;
             name: string;
             relation: string;
             has_telegram: boolean;
+            has_telegram_id: boolean;
+            status: components["schemas"]["RepresentativeStatusEnum"];
+            status_label: string;
         };
+        /**
+         * @description * `active` - active
+         *     * `invited` - invited
+         *     * `request` - request
+         *     * `expired` - expired
+         *     * `none` - none
+         *     * `closed` - closed
+         * @enum {string}
+         */
+        RepresentativeStatusEnum: "active" | "invited" | "request" | "expired" | "none" | "closed";
         ReturnRequest: {
             /** @description Снова открыть этот период */
             period_id?: number | null;
@@ -1129,6 +1209,30 @@ export interface components {
             club: string;
             is_member: boolean;
             same_birth: boolean;
+        };
+        /**
+         * @description * `user` - user
+         *     * `chat` - chat
+         * @enum {string}
+         */
+        SourceEnum: "user" | "chat";
+        TelegramCandidate: {
+            tg_id: number;
+            name: string;
+            username: string;
+            /**
+             * @description user — писал боту; chat — участник чата
+             *
+             *     * `user` - user
+             *     * `chat` - chat
+             */
+            source: components["schemas"]["SourceEnum"];
+            has_account: boolean;
+        };
+        TelegramResolve: {
+            kind: components["schemas"]["KindEnum"];
+            tg_id: number | null;
+            candidates: components["schemas"]["TelegramCandidate"][];
         };
         Transfer: {
             /** @description 1 сентября – 31 октября */
@@ -1284,6 +1388,81 @@ export interface operations {
                 };
             };
             /** @description Не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    athlete_give_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveAccessRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveAccessRequest"];
+                "multipart/form-data": components["schemas"]["GiveAccessRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiveAccessResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    athlete_access_resolve: {
+        parameters: {
+            query?: {
+                /** @description Ссылка t.me/…, @ник или Telegram ID */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResolve"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -335,30 +335,12 @@ def ensure_user_for_start(profile: UserTelegramProfile, token: str | None) -> tu
 
     matched_reasons = set(link.matched_reasons or [])
     if link.suggested_person_id and "telegram_id_exact" in matched_reasons:
-        user_updates: list[str] = []
-        if user.person_id != link.suggested_person_id:
-            from organizations.auth import link_user_person
+        # BL-66: автоодобрение только по точному Telegram ID и только через общий grant (журнал, членство)
+        from access.services import grant
 
-            user_updates.extend(link_user_person(user, link.suggested_person))
-        if not user.is_approved:
-            user.is_approved = True
-            user_updates.append("is_approved")
-        if user_updates:
-            user.save(update_fields=user_updates)
-
-        link.apply_decision(
-            UserPersonLinkStatus.APPROVED,
-            note="auto approved: exact telegram_id match",
-        )
-        link.save(
-            update_fields=[
-                "status",
-                "decided_by",
-                "decided_at",
-                "decision_note",
-                "updated_at",
-            ]
-        )
+        grant(user, link.suggested_person, actor=None, reason="telegram_id_exact")
+        user.refresh_from_db()
+        link.refresh_from_db()
         _ensure_person_telegram_link(user, profile)
 
     return user, created, link

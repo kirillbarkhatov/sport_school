@@ -3,20 +3,21 @@ from __future__ import annotations
 from datetime import datetime
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.db import transaction
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from access.representatives import create_representative
+from access.services import grant
 from bot.models import TelegramParticipant
 from members.models import PersonMergeRedirect
-from organizations.auth import link_user_person
 from school.models import Athlete, Club, Family, FamilyMember, Person
-from users.models import User, UserPersonLink, UserPersonLinkStatus
+from users.models import User
 from users.telegram_identity import parse_telegram_reference, telegram_url_from_username
 
 ONBOARDING_STATE_KEY = "group_onboarding_state"
 ONBOARDING_SKIP_KEY = "group_onboarding_skip"
-TARGET_GROUP_CHAT_IDS = {-1002102842870, -1003506899595, -1003528047322}
 PARENT_RELATIONS = {"mother", "father", "grandmother", "grandfather", "guardian", "representative"}
 
 
@@ -74,7 +75,7 @@ async def get_target_group_titles_for_user(tg_id: int | None) -> list[str]:
 
     def _query() -> list[str]:
         rows = TelegramParticipant.objects.select_related("chat").filter(
-            user_id=tg_id, chat__chat_id__in=TARGET_GROUP_CHAT_IDS
+            user_id=tg_id, chat__chat_id__in=settings.TELEGRAM_ONBOARDING_CHAT_IDS
         )
         titles = {row.chat.title or row.chat.username or str(row.chat.chat_id) for row in rows}
         return sorted(titles)
@@ -132,15 +133,7 @@ def _drop_state(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 @transaction.atomic
 def _approve_user_with_person(user: User, person: Person, *, reason: str) -> None:
-    updates: list[str] = []
-    if user.person_id != person.id:
-        updates.extend(link_user_person(user, person))  # R3: во второй организации — Membership.person
-    if not user.is_approved:
-        user.is_approved = True
-        updates.append("is_approved")
-    if updates:
-        user.save(update_fields=updates)
-
+    """Онбординг в чатах клуба: доступ — через общий `grant` (BL-66), Telegram человека — из профиля."""
     person_updates: list[str] = []
     if user.tg_id and person.telegram_id != user.tg_id:
         person.telegram_id = user.tg_id
@@ -154,27 +147,7 @@ def _approve_user_with_person(user: User, person: Person, *, reason: str) -> Non
             person_updates.append("telegram")
     if person_updates:
         person.save(update_fields=person_updates)
-
-    link, _ = UserPersonLink.objects.get_or_create(user=user)
-    link.suggested_person = person
-    reasons = set(link.matched_reasons or [])
-    reasons.add(reason)
-    link.matched_reasons = sorted(reasons)
-    link.apply_decision(
-        UserPersonLinkStatus.APPROVED,
-        note="auto approved via group onboarding",
-    )
-    link.save(
-        update_fields=[
-            "suggested_person",
-            "matched_reasons",
-            "status",
-            "decided_by",
-            "decided_at",
-            "decision_note",
-            "updated_at",
-        ]
-    )
+    grant(user, person, actor=None, reason=reason)
 
 
 def _resolve_person_for_athlete_payload(
@@ -265,13 +238,12 @@ def _resolve_parent_person(
             date_of_birth=athlete_birth_date,
         )
         Athlete.objects.create(person=athlete_person, first_season="unknown")
-        parent_person = Person.objects.create(
-            surname=user_surname,
-            name=user_name,
-            gender=user_gender,
-        )
-        family = Family.objects.create(family_name=user_surname or athlete_surname, contact_person=parent_person)
-        FamilyMember.objects.create(family=family, person=parent_person, relation="representative")
+        family = Family.objects.create(family_name=user_surname or athlete_surname)
+        parent_person = create_representative(
+            family, surname=user_surname, name=user_name, relation="representative", gender=user_gender
+        ).person
+        family.contact_person = parent_person
+        family.save(update_fields=["contact_person"])
         relation = "son" if athlete_gender == "male" else "daughter"
         FamilyMember.objects.create(family=family, person=athlete_person, relation=relation)
         return "created", parent_person
@@ -299,19 +271,15 @@ def _resolve_parent_person(
     if count > 1:
         raise ValueError("ambiguous")
 
-    parent_person = Person.objects.create(
-        surname=user_surname,
-        name=user_name,
-        gender=user_gender,
-    )
     family = Family.objects.filter(id__in=family_ids).first()
-    if family:
-        FamilyMember.objects.get_or_create(
-            family=family,
-            person=parent_person,
-            defaults={"relation": "representative"},
-        )
-    return "created", parent_person
+    if family is None:
+        family = Family.objects.create(family_name=user_surname or athlete_surname)
+        relation = "son" if athlete_gender == "male" else "daughter"
+        FamilyMember.objects.create(family=family, person=athlete_person, relation=relation)
+    created = create_representative(
+        family, surname=user_surname, name=user_name, relation="representative", gender=user_gender
+    )
+    return ("created" if created.person_created else "matched"), created.person
 
 
 async def _finalize_athlete_onboarding(

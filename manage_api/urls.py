@@ -20,6 +20,12 @@ urlpatterns = [
     path("athletes/<int:athlete_id>/documents/", views.DocumentUploadView.as_view(), name="document-upload"),
     path("athletes/<int:athlete_id>/periods/", views.PeriodCreateView.as_view(), name="period-create"),
     path("athletes/<int:athlete_id>/photo/", views.PhotoView.as_view(), name="athlete-photo"),
+    path("athletes/<int:athlete_id>/access/", views.AthleteAccessView.as_view(), name="athlete-access"),
+    path(
+        "athletes/<int:athlete_id>/access/resolve/",
+        views.AthleteAccessResolveView.as_view(),
+        name="athlete-access-resolve",
+    ),
     path("documents/<int:link_id>/", views.DocumentView.as_view(), name="document"),
     path("documents/<int:link_id>/link/", views.DocumentLinkView.as_view(), name="document-link"),
     path(

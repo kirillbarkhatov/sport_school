@@ -6,10 +6,12 @@ import { errorText, openSigned } from "./hooks";
 import { Icon } from "../shared/icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
+import { AccessDialog } from "./AccessDialog";
 
 type Dialog =
   | { kind: "edit" }
   | { kind: "photo" }
+  | { kind: "access"; personId?: number }
   | { kind: "merge" }
   | { kind: "leave" }
   | { kind: "document"; target: DocTarget }
@@ -171,7 +173,9 @@ export function AthleteDrawer({
               ))}
             </div>
             <div className="db">
-              {tab === "main" && <MainTab card={card} />}
+              {tab === "main" && (
+                <MainTab card={card} editable={editable} onGiveAccess={(personId) => setDialog({ kind: "access", personId })} />
+              )}
               {tab === "documents" && (
                 <DocumentsTab
                   card={card}
@@ -263,6 +267,16 @@ export function AthleteDrawer({
           }
         />
       )}
+      {card && dialog?.kind === "access" && (
+        <AccessDialog
+          card={card}
+          personId={dialog.personId}
+          onClose={() => setDialog(null)}
+          onDone={(result) =>
+            changed(result.card, result.status === "invited" ? "Приглашение создано" : result.status === "already" ? "Доступ уже был" : "Доступ выдан")
+          }
+        />
+      )}
       {card && dialog?.kind === "photo" && (
         <PhotoDialog card={card} onClose={() => setDialog(null)} onSaved={(next) => changed(next, "Фото сохранено")} />
       )}
@@ -322,7 +336,9 @@ function LeaveConfirm({ card, onClose, onConfirm }: { card: AthleteCard; onClose
   );
 }
 
-function MainTab({ card }: { card: AthleteCard }) {
+const REP_CLASS: Record<string, string> = { active: "ok", invited: "warn", request: "warn", expired: "bad", closed: "bad" };
+
+function MainTab({ card, editable, onGiveAccess }: { card: AthleteCard; editable: boolean; onGiveAccess: (personId?: number) => void }) {
   return (
     <div className="kv">
       <span>Дата рождения</span>
@@ -349,10 +365,21 @@ function MainTab({ card }: { card: AthleteCard }) {
       <span>
         {card.representatives.length === 0 && "—"}
         {card.representatives.map((r) => (
-          <span key={r.name} style={{ display: "block" }}>
-            {r.name} <span className="muted">· {r.relation}{r.has_telegram ? " · Telegram" : ""}</span>
+          <span key={r.person_id} style={{ display: "block" }}>
+            {r.name} <span className="muted">· {r.relation}</span>{" "}
+            <span className={`pill ${REP_CLASS[r.status] ?? "none"}`}>{r.status_label}</span>
+            {editable && r.status !== "active" && (
+              <button type="button" className="btn sm" style={{ marginLeft: 6 }} aria-label={`${r.name}: дать доступ`} onClick={() => onGiveAccess(r.person_id)}>
+                Дать доступ
+              </button>
+            )}
           </span>
         ))}
+        {editable && (
+          <button type="button" className="btn sm" style={{ marginTop: 4 }} onClick={() => onGiveAccess()}>
+            Дать доступ…
+          </button>
+        )}
       </span>
     </div>
   );

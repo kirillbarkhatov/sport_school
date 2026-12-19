@@ -139,6 +139,84 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Не найден
+  /api/manage/v1/athletes/{athlete_id}/access/:
+    post:
+      operationId: athlete_give_access
+      description: «Дать доступ» представителю по подтверждённому Telegram ID (BL-66).
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveAccessRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GiveAccessResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/access/resolve/:
+    get:
+      operationId: athlete_access_resolve
+      description: '«Дать доступ»: что ввёл менеджер — ссылка, @ник или ID (BL-66).
+        Ничего не меняет.'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Ссылка t.me/…, @ник или Telegram ID
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResolve'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/athletes/{athlete_id}/documents/:
     post:
       operationId: upload_document
@@ -1903,6 +1981,59 @@ components:
       description: '* `male` - male
 
         * `female` - female'
+    GiveAccessRequest:
+      type: object
+      properties:
+        tg_id:
+          type: integer
+          minimum: 1
+        person_id:
+          type:
+          - integer
+          - 'null'
+        surname:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 100
+        middlename:
+          type: string
+          maxLength: 100
+        relation:
+          type: string
+          maxLength: 50
+      required:
+      - tg_id
+    GiveAccessResult:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/GiveAccessResultStatusEnum'
+        link:
+          type: string
+          description: Ссылка-приглашение (status=invited)
+        qr:
+          type: string
+          description: 'QR ссылки, data: URI (status=invited)'
+        card:
+          $ref: '#/components/schemas/AthleteCard'
+      required:
+      - card
+      - link
+      - qr
+      - status
+    GiveAccessResultStatusEnum:
+      enum:
+      - granted
+      - already
+      - invited
+      type: string
+      description: '* `granted` - granted
+
+        * `already` - already
+
+        * `invited` - invited'
     GroupRef:
       type: object
       properties:
@@ -1949,6 +2080,17 @@ components:
       - actor
       - at
       - text
+    KindEnum:
+      enum:
+      - id
+      - username
+      - invalid
+      type: string
+      description: '* `id` - id
+
+        * `username` - username
+
+        * `invalid` - invalid'
     LeaveResult:
       type: object
       properties:
@@ -2104,6 +2246,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DocTypeOption'
+        relations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+          description: Кем представитель приходится спортсмену
         max_document_mb:
           type: integer
       required:
@@ -2114,6 +2261,7 @@ components:
       - max_document_mb
       - own_club_id
       - ranks
+      - relations
       - seasons
     PatchedAthleteWriteRequest:
       type: object
@@ -2330,16 +2478,48 @@ components:
     Representative:
       type: object
       properties:
+        person_id:
+          type: integer
         name:
           type: string
         relation:
           type: string
         has_telegram:
           type: boolean
+        has_telegram_id:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/RepresentativeStatusEnum'
+        status_label:
+          type: string
       required:
       - has_telegram
+      - has_telegram_id
       - name
+      - person_id
       - relation
+      - status
+      - status_label
+    RepresentativeStatusEnum:
+      enum:
+      - active
+      - invited
+      - request
+      - expired
+      - none
+      - closed
+      type: string
+      description: '* `active` - active
+
+        * `invited` - invited
+
+        * `request` - request
+
+        * `expired` - expired
+
+        * `none` - none
+
+        * `closed` - closed'
     ReturnRequest:
       type: object
       properties:
@@ -2603,6 +2783,57 @@ components:
       - is_member
       - name
       - same_birth
+    SourceEnum:
+      enum:
+      - user
+      - chat
+      type: string
+      description: '* `user` - user
+
+        * `chat` - chat'
+    TelegramCandidate:
+      type: object
+      properties:
+        tg_id:
+          type: integer
+        name:
+          type: string
+        username:
+          type: string
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          description: 'user — писал боту; chat — участник чата
+
+
+            * `user` - user
+
+            * `chat` - chat'
+        has_account:
+          type: boolean
+      required:
+      - has_account
+      - name
+      - source
+      - tg_id
+      - username
+    TelegramResolve:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        tg_id:
+          type:
+          - integer
+          - 'null'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TelegramCandidate'
+      required:
+      - candidates
+      - kind
+      - tg_id
     Transfer:
       type: object
       properties:
