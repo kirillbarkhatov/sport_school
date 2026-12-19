@@ -22,6 +22,7 @@ from organizations.scoping import scope_organization
 from school import clubs
 from school import document_status as ds
 from school.models import AthleteDocument, DocumentType, FamilyMember
+from tg_bot.services import delivery_stats
 from users.models import User
 
 from . import access
@@ -84,6 +85,8 @@ def send_due(today: dt.date | None = None) -> int:
             try:
                 async_to_sync(bot.send_message)(chat_id=user.tg_id, text=text(link, days))
                 sent += 1
+                delivery_stats.record("cabinet_reminders", ok=True)
             except TelegramError as exc:
+                delivery_stats.record("cabinet_reminders", ok=False)
                 logger.warning("cabinet: напоминание не отправлено link=%s user=%s: %s", link.pk, user.pk, exc)
     return sent

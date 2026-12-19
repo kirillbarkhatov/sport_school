@@ -12,6 +12,7 @@ from telegram import Bot
 from telegram.error import TelegramError
 
 from organizations.context import for_each_organization, organization_by_id, organization_context
+from tg_bot.services import delivery_stats
 
 from . import submissions
 from .models import DocumentSubmission
@@ -41,8 +42,10 @@ def notify_submission_decision(submission_id: int, *, organization_id: int | Non
                 chat_id=user.tg_id, text=submissions.decision_text(submission)
             )
         except TelegramError as exc:
+            delivery_stats.record("cabinet_decisions", ok=False)
             logger.warning("cabinet: уведомление о документе не отправлено submission=%s: %s", submission_id, exc)
             return False
+        delivery_stats.record("cabinet_decisions", ok=True)
         return True
 
 

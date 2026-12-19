@@ -9,6 +9,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from organizations.scoping import users_in_organization
+from tg_bot.services import delivery_stats
 from users.constants import (
     ADMIN_GROUP_NAME,
     COACH_GROUP_NAME,
@@ -128,7 +129,10 @@ async def notify_admins_bot(bot: Bot, message: str, reply_markup=None) -> None:
         try:
             await bot.send_message(chat_id=chat_id, text=message, reply_markup=reply_markup)
         except TelegramError as exc:
+            delivery_stats.record("staff", ok=False)
             logger.exception("Не удалось отправить сообщение админу %s: %s", chat_id, exc)
+        else:
+            delivery_stats.record("staff", ok=True)
 
 
 async def notify_coaches_bot(bot: Bot, message: str, reply_markup=None) -> None:
@@ -136,7 +140,10 @@ async def notify_coaches_bot(bot: Bot, message: str, reply_markup=None) -> None:
         try:
             await bot.send_message(chat_id=chat_id, text=message, reply_markup=reply_markup)
         except TelegramError as exc:
+            delivery_stats.record("staff", ok=False)
             logger.exception("Не удалось отправить сообщение тренеру %s: %s", chat_id, exc)
+        else:
+            delivery_stats.record("staff", ok=True)
 
 
 async def notify_managers_bot(bot: Bot, message: str, reply_markup=None) -> None:
@@ -150,4 +157,7 @@ async def notify_managers_bot(bot: Bot, message: str, reply_markup=None) -> None
         try:
             await bot.send_message(chat_id=chat_id, text=message, reply_markup=reply_markup)
         except TelegramError as exc:
+            delivery_stats.record("staff", ok=False)
             logger.exception("Не удалось отправить сообщение менеджеру %s: %s", chat_id, exc)
+        else:
+            delivery_stats.record("staff", ok=True)
