@@ -9,19 +9,16 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from dataclasses import dataclass, field
 
 from django.db.models import QuerySet
-from django.utils import timezone
 
-from access.services import REPRESENTATIVE_RELATIONS
 from consents import services as consents
 from organizations.auth import person_for
 from organizations.models import Membership
 from organizations.permissions import has_site_access
 from school import clubs
-from school.models import Athlete
+from school.visibility import is_adult, visible_athletes
 from users.models import UserPersonLink, UserPersonLinkStatus
 
 # Состояния К1
@@ -47,25 +44,12 @@ class CabinetAccess:
 
 
 def _is_adult(person) -> bool:
-    if not person or not person.date_of_birth:
-        return False
-    today = timezone.localdate()
-    try:
-        eighteen = person.date_of_birth.replace(year=person.date_of_birth.year + 18)
-    except ValueError:  # 29 февраля
-        eighteen = person.date_of_birth + dt.timedelta(days=365 * 18 + 5)
-    return eighteen <= today
+    return is_adult(person)
 
 
 def athletes_for(person) -> QuerySet:
-    """Спортсмены, которых видит человек: дети его семей и он сам (18+)."""
-    queryset = Athlete.objects.filter(
-        family_profiles__family__members__person=person,
-        family_profiles__family__members__relation__in=REPRESENTATIVE_RELATIONS,
-    )
-    if _is_adult(person):
-        queryset = queryset | Athlete.objects.filter(person=person)
-    return queryset.distinct()
+    """Спортсмены, которых видит человек: дети его семей и он сам (18+) — общая функция BL-73."""
+    return visible_athletes(person)
 
 
 def resolve(user, organization) -> CabinetAccess:

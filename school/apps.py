@@ -14,6 +14,9 @@ class SchoolConfig(AppConfig):
     name = "school"
 
     def ready(self):
+        from .families import connect
+
+        connect()  # BL-73: профиль в семье — вместе с членом семьи
         command = sys.argv[1] if len(sys.argv) > 1 else ""
         skip_commands = {
             "makemigrations",

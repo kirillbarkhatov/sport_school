@@ -598,9 +598,9 @@ def apply_world(two_orgs, settings):
     with context.organization_context(ks):
         parent_person = PersonFactory(surname="Родительзаявки")
         family = FamilyFactory()
-        FamilyMember.objects.create(family=family, person=parent_person, relation="parent")
+        FamilyMember.objects.create(family=family, person=parent_person, relation="mother")
         own_child = AthleteFactory(person=PersonFactory(surname="Свойребёнок"))
-        FamilyMember.objects.create(family=family, person=own_child.person, relation="child")
+        FamilyMember.objects.create(family=family, person=own_child.person, relation="son")
         AthleteFactory(person=PersonFactory(surname="Чужойребёнок"))
     parent = member("apply-parent@example.com", ks, person=parent_person)
     visitor = member("apply-visitor@example.com", two_orgs.orgs["OT"])

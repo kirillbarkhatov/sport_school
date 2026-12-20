@@ -1,4 +1,3 @@
-from django.db import models
 from django.db.models import QuerySet
 
 from members.models import PersonMergeRedirect
@@ -23,12 +22,21 @@ def get_person_queryset_for_user(user) -> QuerySet:
     return Person.objects.filter(id__in=unique_ids).exclude(id__in=redirected_sources)
 
 
+def _person_of(user):
+    from organizations.auth import person_for
+    from organizations.scoping import scope_organization
+
+    return person_for(user, scope_organization()) or (user.person if user.person_id else None)
+
+
 def get_athlete_queryset_for_user(user) -> QuerySet:
+    """BL-73: те же спортсмены, что в Кабинете, — дети семей, где пользователь представитель, и он сам (18+)."""
     if is_privileged(user):
         return Athlete.objects.all()
 
-    people = get_person_queryset_for_user(user).values_list("id", flat=True)
-    return Athlete.objects.filter(person_id__in=people)
+    from school.visibility import visible_athletes
+
+    return visible_athletes(_person_of(user))
 
 
 def get_group_queryset_for_user(user) -> QuerySet:
@@ -61,8 +69,7 @@ def get_coach_club_ids_for_user(user) -> set[int]:
 
 
 def get_available_athlete_queryset_for_user(user) -> QuerySet:
-    """Спортсмены, доступные пользователю на сайте. Только чтение (D27): связи `UserAthleteLink` здесь не пишутся,
-    неподтверждённый пользователь не видит никого."""
+    """Спортсмены, доступные пользователю на сайте. Только чтение (D27, BL-73), неподтверждённый не видит никого."""
     if is_privileged(user):
         return Athlete.objects.all()
 
@@ -72,9 +79,5 @@ def get_available_athlete_queryset_for_user(user) -> QuerySet:
 
     if not user.is_approved:
         return Athlete.objects.none()
-    linked_qs = get_user_linked_athlete_queryset(user)
-    family_qs = get_athlete_queryset_for_user(user)
-    return Athlete.objects.filter(
-        models.Q(pk__in=family_qs.values_list("id", flat=True))
-        | models.Q(pk__in=linked_qs.values_list("id", flat=True))
-    ).distinct()
+    # BL-73: связи UserAthleteLink больше не читаются — видимость считается одной функцией
+    return get_athlete_queryset_for_user(user)

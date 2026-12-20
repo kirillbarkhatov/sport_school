@@ -77,7 +77,7 @@ def test_external_rule_cases(clubs):
         "foreign_account": athlete("ЧужойАккаунт", foreign),
     }
     family = FamilyFactory()
-    FamilyMember.objects.create(family=family, person=cases["foreign_family"].person, relation="child")
+    FamilyMember.objects.create(family=family, person=cases["foreign_family"].person, relation="son")
     GroupFactory().athletes.add(cases["foreign_group"])
     profile = FamilyAthleteProfile.objects.create(family=FamilyFactory(), athlete=cases["foreign_contract"])
     AthleteContract.objects.create(
@@ -109,7 +109,7 @@ def test_external_becomes_internal_when_link_appears(clubs):
     mark_externals()
     assert is_external(to_group) and is_external(to_family)
     GroupFactory().athletes.add(to_group)
-    FamilyMember.objects.create(family=FamilyFactory(), person=to_family.person, relation="child")
+    FamilyMember.objects.create(family=FamilyFactory(), person=to_family.person, relation="son")
     assert not is_external(to_group) and not is_external(to_family)
 
 
@@ -207,7 +207,7 @@ def families():
     def parent(email, *family_list):
         person = PersonFactory()
         for family in family_list:
-            FamilyMember.objects.create(family=family, person=person, relation="parent")
+            FamilyMember.objects.create(family=family, person=person, relation="mother")
         user = User.objects.create(email=email, is_approved=True, person=person)
         Membership.objects.filter(user=user).update(status=Membership.Status.ACTIVE)
         return user
@@ -527,7 +527,7 @@ def two_clubs(two_orgs):
                     membership=m, role=OrgRole.objects.get(code=OrgRole.COACH), source="manual"
                 )
         for fam in links:
-            FamilyMember.objects.create(family=fam, person=person, relation="parent", organization=fam.organization)
+            FamilyMember.objects.create(family=fam, person=person, relation="mother", organization=fam.organization)
         return user
 
     fam = {

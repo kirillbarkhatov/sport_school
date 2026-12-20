@@ -437,7 +437,6 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                 else:
                     person_by_username[username_key] = person
 
-        sync_updates: dict[int, int] = {}
         for summary in summaries:
             if summary["linked_person"]:
                 continue
@@ -447,16 +446,8 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                 if summary_username:
                     resolved_person = person_by_username.get(summary_username)
             if resolved_person:
-                summary["linked_person"] = resolved_person
-                sync_updates[summary["user_id"]] = resolved_person.id
-
-        if sync_updates:
-            now = timezone.now()
-            for user_id, person_id in sync_updates.items():
-                TelegramParticipant.objects.filter(user_id=user_id, linked_person__isnull=True).update(
-                    linked_person_id=person_id,
-                    linked_at=now,
-                )
+                # BL-73: участие в чате — только подсказка (решение владельца 20.12), связь ставит сотрудник
+                summary["suggested_person"] = resolved_person
 
         summaries.sort(key=lambda item: item["last_seen"] or timezone.now(), reverse=True)
         return summaries
@@ -824,19 +815,7 @@ class FamilyDetailView(ApprovedUserRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         family: Family = self.object
         memberships = list(family.members.select_related("person"))
-        # ensure profiles exist для семейных спортсменов
-        for membership in memberships:
-            person = membership.person
-            if hasattr(person, "athlete"):
-                profile, _ = FamilyAthleteProfile.objects.get_or_create(
-                    family=family,
-                    athlete=person.athlete,
-                    defaults={
-                        "monthly_fee": Decimal("0.00"),
-                        "discount_type": DiscountType.NONE,
-                        "discount_value": Decimal("0.00"),
-                    },
-                )
+        # BL-73: профили создаются вместе с членом семьи (school.families), страница только читает
         profiles = (
             FamilyAthleteProfile.objects.filter(family=family)
             .select_related("athlete__person")

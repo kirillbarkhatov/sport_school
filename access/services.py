@@ -29,14 +29,13 @@ from organizations.auth import link_user_person, unlink_user_person
 from organizations.context import organization_context
 from organizations.models import AuditLog, Membership
 from school.models import Athlete, FamilyMember, Person
+from school.visibility import REPRESENTATIVE_RELATIONS  # взрослые члены семьи — одна модель видимости (BL-73)
 from users.models import UserAthleteLink, UserPersonLink, UserPersonLinkStatus
 
 from .models import RepresentativeInvitation
 
 INVITATION_DAYS = 7
 START_PREFIX = "inv_"
-# Взрослые члены семьи, которым выдаётся доступ к детям семьи
-REPRESENTATIVE_RELATIONS = ("mother", "father", "guardian", "representative", "grandmother", "grandfather")
 POSTPONE_DAYS = 3
 
 

@@ -58,6 +58,8 @@
                     </div>
                     {% if row.linked_person %}
                         <div class="small mt-1"><span class="badge text-bg-success">Связан: {{ row.linked_person }}</span></div>
+                    {% elif row.suggested_person %}
+                        <div class="small mt-1"><span class="badge text-bg-warning">Похоже: {{ row.suggested_person }} — подтвердите</span></div>
                     {% endif %}
                 </td>
                 <td class="small">
