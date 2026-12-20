@@ -4,7 +4,6 @@ from django.db.models import QuerySet
 from members.models import PersonMergeRedirect
 from organizations.permissions import authorize, is_privileged  # noqa: F401
 from school.models import Athlete, Class, Coach, FamilyMember, Group, Person
-from users.models import UserAthleteLink
 
 
 def get_person_queryset_for_user(user) -> QuerySet:
@@ -61,26 +60,9 @@ def get_coach_club_ids_for_user(user) -> set[int]:
     return {coach.person.club_id}
 
 
-def ensure_user_athlete_links(user, athletes: QuerySet, *, source: str = "family") -> None:
-    athlete_ids = list(athletes.values_list("id", flat=True))
-    if not athlete_ids:
-        return
-    existing_ids = set(
-        UserAthleteLink.objects.filter(
-            user=user,
-            athlete_id__in=athlete_ids,
-        ).values_list("athlete_id", flat=True)
-    )
-    to_create = [
-        UserAthleteLink(user=user, athlete_id=athlete_id, source=source)
-        for athlete_id in athlete_ids
-        if athlete_id not in existing_ids
-    ]
-    if to_create:
-        UserAthleteLink.objects.bulk_create(to_create, ignore_conflicts=True)
-
-
-def get_available_athlete_queryset_for_user(user, *, ensure_family_links: bool = False) -> QuerySet:
+def get_available_athlete_queryset_for_user(user) -> QuerySet:
+    """Спортсмены, доступные пользователю на сайте. Только чтение (D27): связи `UserAthleteLink` здесь не пишутся,
+    неподтверждённый пользователь не видит никого."""
     if is_privileged(user):
         return Athlete.objects.all()
 
@@ -88,14 +70,11 @@ def get_available_athlete_queryset_for_user(user, *, ensure_family_links: bool =
     if coach_club_ids:
         return Athlete.objects.filter(person__club_id__in=coach_club_ids)
 
+    if not user.is_approved:
+        return Athlete.objects.none()
     linked_qs = get_user_linked_athlete_queryset(user)
-    if user.is_approved:
-        family_qs = get_athlete_queryset_for_user(user)
-        if ensure_family_links:
-            ensure_user_athlete_links(user, family_qs, source="family")
-        return Athlete.objects.filter(
-            models.Q(pk__in=family_qs.values_list("id", flat=True))
-            | models.Q(pk__in=linked_qs.values_list("id", flat=True))
-        ).distinct()
-
-    return linked_qs
+    family_qs = get_athlete_queryset_for_user(user)
+    return Athlete.objects.filter(
+        models.Q(pk__in=family_qs.values_list("id", flat=True))
+        | models.Q(pk__in=linked_qs.values_list("id", flat=True))
+    ).distinct()

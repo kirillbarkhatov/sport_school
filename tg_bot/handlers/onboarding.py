@@ -5,16 +5,14 @@ from datetime import datetime
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
-from access.representatives import create_representative
-from access.services import grant
 from bot.models import TelegramParticipant
 from members.models import PersonMergeRedirect
-from school.models import Athlete, Club, Family, FamilyMember, Person
-from users.models import User
-from users.telegram_identity import parse_telegram_reference, telegram_url_from_username
+from school.models import FamilyMember, Person
+from users.models import User, UserPersonLink, UserPersonLinkStatus
 
 ONBOARDING_STATE_KEY = "group_onboarding_state"
 ONBOARDING_SKIP_KEY = "group_onboarding_skip"
@@ -131,78 +129,38 @@ def _drop_state(context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop(ONBOARDING_STATE_KEY, None)
 
 
-@transaction.atomic
-def _approve_user_with_person(user: User, person: Person, *, reason: str) -> None:
-    """Онбординг в чатах клуба: доступ — через общий `grant` (BL-66), Telegram человека — из профиля."""
-    person_updates: list[str] = []
-    if user.tg_id and person.telegram_id != user.tg_id:
-        person.telegram_id = user.tg_id
-        person_updates.append("telegram_id")
-    if user.tg_username:
-        desired_url = telegram_url_from_username(user.tg_username)
-        current_username, _, _ = parse_telegram_reference(person.telegram)
-        desired_username, _, _ = parse_telegram_reference(desired_url)
-        if not current_username or current_username != desired_username:
-            person.telegram = desired_url
-            person_updates.append("telegram")
-    if person_updates:
-        person.save(update_fields=person_updates)
-    grant(user, person, actor=None, reason=reason)
+ONBOARDING_REASON = "group_onboarding"
+REQUEST_SENT_TEXT = (
+    "Спасибо, анкета отправлена менеджеру клуба. Доступ откроется после проверки — "
+    "или сразу по ссылке-приглашению, если менеджер её пришлёт."
+)
 
 
-def _resolve_person_for_athlete_payload(
-    *,
-    surname: str,
-    name: str,
-    middlename: str,
-    gender: str,
-    date_of_birth,
-    club_name: str,
-) -> tuple[str, Person]:
-    redirected_sources = PersonMergeRedirect.objects.filter(is_active=True).values_list("source_person_id", flat=True)
-    qs = Person.objects.exclude(id__in=redirected_sources).filter(
-        surname__iexact=surname,
-        name__iexact=name,
-        gender=gender,
+def _active_people():
+    redirected = PersonMergeRedirect.objects.filter(is_active=True).values_list("source_person_id", flat=True)
+    return Person.objects.exclude(id__in=redirected)
+
+
+def _single(qs) -> Person | None:
+    found = list(qs[:2])
+    return found[0] if len(found) == 1 else None
+
+
+def _find_person_for_athlete_payload(
+    *, surname: str, name: str, middlename: str, gender: str, date_of_birth
+) -> Person | None:
+    """D27: кандидат для заявки, не основание для доступа. Без даты рождения кандидата не ищем."""
+    if not date_of_birth:
+        return None
+    qs = _active_people().filter(
+        surname__iexact=surname, name__iexact=name, gender=gender, date_of_birth=date_of_birth
     )
     if middlename:
         qs = qs.filter(middlename__iexact=middlename)
-    if date_of_birth:
-        qs = qs.filter(date_of_birth=date_of_birth)
-
-    if club_name:
-        club = (
-            Club.objects.filter(name__iexact=club_name).first()
-            or Club.objects.filter(name__icontains=club_name).first()
-        )
-        if club:
-            qs = qs.filter(club=club)
-
-    count = qs.count()
-    if count == 1:
-        person = qs.first()
-        return "matched", person
-    if count > 1:
-        raise ValueError("ambiguous")
-
-    club = None
-    if club_name:
-        club = (
-            Club.objects.filter(name__iexact=club_name).first()
-            or Club.objects.filter(name__icontains=club_name).first()
-        )
-    person = Person.objects.create(
-        surname=surname,
-        name=name,
-        middlename=middlename or "",
-        gender=gender,
-        date_of_birth=date_of_birth,
-        club=club,
-    )
-    return "created", person
+    return _single(qs)
 
 
-def _resolve_parent_person(
+def _find_parent_candidate(
     *,
     user_surname: str,
     user_name: str,
@@ -212,9 +170,9 @@ def _resolve_parent_person(
     athlete_middlename: str,
     athlete_gender: str,
     athlete_birth_date,
-) -> tuple[str, Person | None]:
-    redirected_sources = PersonMergeRedirect.objects.filter(is_active=True).values_list("source_person_id", flat=True)
-    athlete_qs = Person.objects.exclude(id__in=redirected_sources).filter(
+) -> Person | None:
+    """D27: представитель ребёнка, чьи фамилия и имя совпали с введёнными, — только кандидат для заявки."""
+    athlete_qs = _active_people().filter(
         athlete__isnull=False,
         surname__iexact=athlete_surname,
         name__iexact=athlete_name,
@@ -224,62 +182,62 @@ def _resolve_parent_person(
         athlete_qs = athlete_qs.filter(middlename__iexact=athlete_middlename)
     if athlete_birth_date:
         athlete_qs = athlete_qs.filter(date_of_birth=athlete_birth_date)
-
-    athlete_count = athlete_qs.count()
-    if athlete_count > 1:
-        raise ValueError("ambiguous")
-
-    if athlete_count == 0:
-        athlete_person = Person.objects.create(
-            surname=athlete_surname,
-            name=athlete_name,
-            middlename=athlete_middlename or "",
-            gender=athlete_gender,
-            date_of_birth=athlete_birth_date,
-        )
-        Athlete.objects.create(person=athlete_person, first_season="unknown")
-        family = Family.objects.create(family_name=user_surname or athlete_surname)
-        parent_person = create_representative(
-            family, surname=user_surname, name=user_name, relation="representative", gender=user_gender
-        ).person
-        family.contact_person = parent_person
-        family.save(update_fields=["contact_person"])
-        relation = "son" if athlete_gender == "male" else "daughter"
-        FamilyMember.objects.create(family=family, person=athlete_person, relation=relation)
-        return "created", parent_person
-
-    athlete_person = athlete_qs.first()
-    family_ids = FamilyMember.objects.filter(person=athlete_person).values_list("family_id", flat=True)
-    parent_candidates = (
-        Person.objects.exclude(id__in=redirected_sources)
+    child = _single(athlete_qs)
+    if child is None:
+        return None
+    family_ids = FamilyMember.objects.filter(person=child).values_list("family_id", flat=True)
+    parents = (
+        _active_people()
         .filter(familymember__family_id__in=family_ids, familymember__relation__in=PARENT_RELATIONS)
-        .exclude(id=athlete_person.id)
+        .exclude(id=child.id)
+        .filter(surname__iexact=user_surname, name__iexact=user_name, gender=user_gender)
         .distinct()
     )
-    count = parent_candidates.count()
-    if count == 1:
-        return "matched", parent_candidates.first()
+    return _single(parents)
 
-    own_match_qs = parent_candidates.filter(
-        surname__iexact=user_surname,
-        name__iexact=user_name,
-        gender=user_gender,
-    )
-    if own_match_qs.count() == 1:
-        return "matched", own_match_qs.first()
 
-    if count > 1:
-        raise ValueError("ambiguous")
+def _summary(role: str, data: dict) -> str:
+    def value(key):
+        raw = data.get(key)
+        if isinstance(raw, datetime):
+            raw = raw.date()
+        return raw.strftime("%d.%m.%Y") if hasattr(raw, "strftime") else (raw or "")
 
-    family = Family.objects.filter(id__in=family_ids).first()
-    if family is None:
-        family = Family.objects.create(family_name=user_surname or athlete_surname)
-        relation = "son" if athlete_gender == "male" else "daughter"
-        FamilyMember.objects.create(family=family, person=athlete_person, relation=relation)
-    created = create_representative(
-        family, surname=user_surname, name=user_name, relation="representative", gender=user_gender
-    )
-    return ("created" if created.person_created else "matched"), created.person
+    who = " ".join(filter(None, (value("user_surname"), value("user_name"))))
+    if role == "parent":
+        child = " ".join(
+            filter(
+                None,
+                (value("parent_athlete_surname"), value("parent_athlete_name"), value("parent_athlete_middlename")),
+            )
+        )
+        return f"Анкета из чата клуба: родитель {who}; ребёнок {child}, {value('parent_athlete_birth_date')}".strip()
+    extra = ", ".join(filter(None, (value("athlete_birth_date"), value("athlete_club"))))
+    return f"Анкета из чата клуба: спортсмен {who}{', ' + extra if extra else ''}".strip()
+
+
+@transaction.atomic
+def _submit_onboarding_request(user: User, person: Person | None, *, summary: str) -> UserPersonLink:
+    """D27: анкета — заявка менеджеру (PENDING) с кандидатом и причиной. Доступ, люди и Telegram-поля не меняются;
+    уже принятое решение анкета не трогает."""
+    link, _ = UserPersonLink.objects.select_for_update().get_or_create(user=user)
+    if link.status == UserPersonLinkStatus.APPROVED:
+        return link
+    if person is not None:
+        link.suggested_person = person
+    link.matched_reasons = sorted({*(link.matched_reasons or []), ONBOARDING_REASON})
+    link.user_comment = summary[:1000]
+    link.user_comment_updated_at = timezone.now()
+    link.reset_to_pending()
+    link.save()
+    return link
+
+
+async def _finish(update: Update, context: ContextTypes.DEFAULT_TYPE, user: User, person, summary: str) -> None:
+    await sync_to_async(_submit_onboarding_request, thread_sensitive=True)(user, person, summary=summary)
+    _drop_state(context)
+    context.user_data[ONBOARDING_SKIP_KEY] = True
+    await update.effective_message.reply_text(REQUEST_SENT_TEXT)
 
 
 async def _finalize_athlete_onboarding(
@@ -293,48 +251,14 @@ async def _finalize_athlete_onboarding(
         _drop_state(context)
         await update.effective_message.reply_text("Не удалось найти ваш профиль. Выполните /start повторно.")
         return
-
-    def _commit():
-        status, person = _resolve_person_for_athlete_payload(
-            surname=data["user_surname"],
-            name=data["user_name"],
-            middlename=data.get("athlete_middlename", ""),
-            gender=data["user_gender"],
-            date_of_birth=data.get("athlete_birth_date"),
-            club_name=data.get("athlete_club", ""),
-        )
-        athlete, created = Athlete.objects.get_or_create(
-            person=person,
-            defaults={"first_season": "unknown", "rank": data.get("athlete_rank") or ""},
-        )
-        if not created and data.get("athlete_rank") and not athlete.rank:
-            athlete.rank = data["athlete_rank"]
-            athlete.save(update_fields=["rank"])
-        _approve_user_with_person(user, person, reason="group_onboarding")
-        return status, person
-
-    try:
-        status, person = await sync_to_async(_commit, thread_sensitive=True)()
-    except ValueError:
-        _drop_state(context)
-        context.user_data[ONBOARDING_SKIP_KEY] = True
-        await update.effective_message.reply_text(
-            "Нашлось несколько похожих персон. Продолжим по стандартному сценарию подтверждения."
-        )
-        from tg_bot.handlers.auth import start as start_command
-
-        await start_command(update, context)
-        return
-
-    _drop_state(context)
-    context.user_data[ONBOARDING_SKIP_KEY] = True
-    if status == "matched":
-        await update.effective_message.reply_text(f"Профиль найден и привязан: {person}.")
-    else:
-        await update.effective_message.reply_text(f"Создали новый профиль и привязали его: {person}.")
-    from tg_bot.handlers.auth import start as start_command
-
-    await start_command(update, context)
+    person = await sync_to_async(_find_person_for_athlete_payload, thread_sensitive=True)(
+        surname=data["user_surname"],
+        name=data["user_name"],
+        middlename=data.get("athlete_middlename", ""),
+        gender=data["user_gender"],
+        date_of_birth=data.get("athlete_birth_date"),
+    )
+    await _finish(update, context, user, person, _summary("athlete", data))
 
 
 async def _finalize_parent_onboarding(
@@ -348,45 +272,17 @@ async def _finalize_parent_onboarding(
         _drop_state(context)
         await update.effective_message.reply_text("Не удалось найти ваш профиль. Выполните /start повторно.")
         return
-
-    def _commit():
-        status, person = _resolve_parent_person(
-            user_surname=data["user_surname"],
-            user_name=data["user_name"],
-            user_gender=data["user_gender"],
-            athlete_surname=data["parent_athlete_surname"],
-            athlete_name=data["parent_athlete_name"],
-            athlete_middlename=data.get("parent_athlete_middlename", ""),
-            athlete_gender=data["parent_athlete_gender"],
-            athlete_birth_date=data["parent_athlete_birth_date"],
-        )
-        if not person:
-            raise ValueError("ambiguous")
-        _approve_user_with_person(user, person, reason="group_onboarding")
-        return status, person
-
-    try:
-        status, person = await sync_to_async(_commit, thread_sensitive=True)()
-    except ValueError:
-        _drop_state(context)
-        context.user_data[ONBOARDING_SKIP_KEY] = True
-        await update.effective_message.reply_text(
-            "Не удалось однозначно привязать по введённым данным. Продолжим по стандартному сценарию подтверждения."
-        )
-        from tg_bot.handlers.auth import start as start_command
-
-        await start_command(update, context)
-        return
-
-    _drop_state(context)
-    context.user_data[ONBOARDING_SKIP_KEY] = True
-    if status == "matched":
-        await update.effective_message.reply_text(f"Профиль найден и привязан: {person}.")
-    else:
-        await update.effective_message.reply_text(f"Создали новый профиль и привязали его: {person}.")
-    from tg_bot.handlers.auth import start as start_command
-
-    await start_command(update, context)
+    person = await sync_to_async(_find_parent_candidate, thread_sensitive=True)(
+        user_surname=data["user_surname"],
+        user_name=data["user_name"],
+        user_gender=data["user_gender"],
+        athlete_surname=data["parent_athlete_surname"],
+        athlete_name=data["parent_athlete_name"],
+        athlete_middlename=data.get("parent_athlete_middlename", ""),
+        athlete_gender=data["parent_athlete_gender"],
+        athlete_birth_date=data["parent_athlete_birth_date"],
+    )
+    await _finish(update, context, user, person, _summary("parent", data))
 
 
 async def handle_onboarding_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:

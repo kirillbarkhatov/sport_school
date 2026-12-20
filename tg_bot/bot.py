@@ -35,7 +35,7 @@ from tg_bot.handlers.admin import (  # noqa: E402
     approve,
     handle_admin_callback,
 )
-from tg_bot.handlers.auth import confirm, register, start  # noqa: E402
+from tg_bot.handlers.auth import start  # noqa: E402
 from tg_bot.handlers.coach import coach_panel, handle_coach_callback  # noqa: E402
 from tg_bot.handlers.documents import telegram_document_entry  # noqa: E402
 from tg_bot.handlers.general import (  # noqa: E402
@@ -125,8 +125,6 @@ def build_application():
     application.add_handler(CommandHandler("person", person))
     application.add_handler(CommandHandler("caps", caps))
     application.add_handler(CommandHandler("classes", classes))
-    application.add_handler(CommandHandler("register", register))
-    application.add_handler(CommandHandler("confirm", confirm))
     application.add_handler(CommandHandler("approve", approve))
     application.add_handler(CommandHandler("adminpanel", admin_panel))
     application.add_handler(CommandHandler("manager", manager_panel))
