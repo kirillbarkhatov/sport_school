@@ -62,7 +62,12 @@ class UserTelegramProfile:
         return candidates
 
 
+TELEGRAM_MISMATCH_ACTION = "person_telegram_mismatch"
+
+
 def _ensure_person_telegram_link(user: User, profile: UserTelegramProfile) -> None:
+    """BL-72: `Person` — источник контактов. Бот дописывает пустые Telegram ID и ник человека, но не перезаписывает
+    заполненные: расхождение — подсказка менеджеру (`AuditLog` `person_telegram_mismatch`, только какие поля)."""
     person = getattr(user, "person", None)
     if not person:
         return
@@ -72,24 +77,51 @@ def _ensure_person_telegram_link(user: User, profile: UserTelegramProfile) -> No
     desired_tg_id = profile.tg_id or user.tg_id
 
     update_fields: list[str] = []
-    if desired_tg_id and person.telegram_id != desired_tg_id:
-        person.telegram_id = desired_tg_id
-        update_fields.append("telegram_id")
+    mismatched: list[str] = []
+    if desired_tg_id:
+        if not person.telegram_id:
+            person.telegram_id = desired_tg_id
+            update_fields.append("telegram_id")
+        elif person.telegram_id != desired_tg_id:
+            mismatched.append("telegram_id")
 
     if desired_url:
         current_value = (person.telegram or "").strip()
-        if current_value:
+        if not current_value:
+            person.telegram = desired_url
+            update_fields.append("telegram")
+        else:
             current_username, _, _ = parse_telegram_reference(current_value)
             desired_username, _, _ = parse_telegram_reference(desired_url)
             if current_username != desired_username:
-                person.telegram = desired_url
-                update_fields.append("telegram")
-        else:
-            person.telegram = desired_url
-            update_fields.append("telegram")
+                mismatched.append("telegram")
 
     if update_fields:
         person.save(update_fields=update_fields)
+    if mismatched:
+        _note_telegram_mismatch(user, person, mismatched)
+
+
+def _note_telegram_mismatch(user: User, person, fields: list[str]) -> None:
+    """Одна запись на человека и набор полей — бот вызывает это на каждом сообщении."""
+    from organizations.models import AuditLog
+
+    exists = AuditLog.objects.filter(
+        organization_id=person.organization_id,
+        action=TELEGRAM_MISMATCH_ACTION,
+        target_type="person",
+        target_id=str(person.pk),
+        payload__fields=fields,
+    ).exists()
+    if not exists:
+        AuditLog.objects.create(
+            organization_id=person.organization_id,
+            actor=user,
+            action=TELEGRAM_MISMATCH_ACTION,
+            target_type="person",
+            target_id=str(person.pk),
+            payload={"fields": fields, "user": user.pk},
+        )
 
 
 @transaction.atomic
