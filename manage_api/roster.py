@@ -39,6 +39,10 @@ ACTION_LABELS = {
     "access_granted": "Представителю выдан доступ",
     "access_family_created": "Создана семья",
     "manage_external_link": "Связан со спортсменом федерации",
+    "external_link_auto": "Связан со спортсменом федерации автоматически (точное совпадение)",
+    "manage_external_unlink": "Связь со спортсменом федерации снята",
+    "manage_external_reject": "Кандидат федерации отклонён",
+    "manage_club_protocol_names": "Изменено «Название в протоколах»",
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",
@@ -291,6 +295,7 @@ def athlete_card(athlete, organization, *, today: dt.date | None = None) -> dict
                 "full_name": link.external_athlete.full_name,
                 "birth_year": link.external_athlete.birth_year,
                 "profile_url": link.external_athlete.profile_url,
+                "auto": link.created_by_id is None,
             }
             for link in athlete.external_links.select_related("external_athlete__source").order_by("pk")
         ],

@@ -69,6 +69,7 @@ ATHLETE_RULES = {
     "school.clubmembership.athlete": "period",
     "school.familyathleteprofile.athlete": "profile",
     "school.athleteexternallink.athlete": "move",
+    "school.athleteexternallinkrejection.athlete": "move",
     "cabinet.documentsubmission.athlete": "move",
     "cabinet.datachangerequest.athlete": "move",
     "results.resultentry.athlete": "move",

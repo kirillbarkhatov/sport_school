@@ -36,6 +36,7 @@ ORG_OWNED = {
     "school.FamilyService",
     "school.FamilyPayment",
     "school.AthleteExternalLink",
+    "school.AthleteExternalLinkRejection",  # BL-77: «Не он» — автосвязь пару не восстанавливает
     "classes.TrainingTemplate",
     "notifications.Notification",
     "members.PersonDedupJob",

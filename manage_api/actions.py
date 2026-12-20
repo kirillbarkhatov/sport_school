@@ -168,21 +168,25 @@ def create_athlete(data: dict, *, organization, actor) -> Athlete:
 
 
 def link_external(athlete: Athlete, external_id: int, *, organization, actor):
-    """Связь карточки со спортсменом федерации (BL-64, решение владельца 3); повтор не дублирует."""
+    """Связь карточки со спортсменом федерации (BL-64, решение владельца 3); повтор не дублирует, «Не он» снимается."""
+    from federations import linking
     from federations.models import ExternalAthlete
-    from school.models import AthleteExternalLink
 
     external = ExternalAthlete.objects.filter(pk=external_id).first()
     if external is None:
         raise ActionError("Спортсмен федерации не найден.")
-    link, created = AthleteExternalLink.objects.get_or_create(
-        athlete=athlete,
-        external_athlete=external,
-        defaults={"created_by": actor if getattr(actor, "pk", None) else None},
-    )
-    if created:
-        audit(organization, actor, "manage_external_link", "athlete", athlete.pk, external=external.pk)
-    return link
+    return linking.link(athlete, external, organization=organization, actor=actor)
+
+
+def reject_external(athlete: Athlete, external_id: int, *, organization, actor) -> bool:
+    """Снять связь или отклонить кандидата (BL-77): автосвязь эту пару больше не предложит."""
+    from federations import linking
+    from federations.models import ExternalAthlete
+
+    external = ExternalAthlete.objects.filter(pk=external_id).first()
+    if external is None:
+        raise ActionError("Спортсмен федерации не найден.")
+    return linking.reject(athlete, external, organization=organization, actor=actor)
 
 
 @transaction.atomic

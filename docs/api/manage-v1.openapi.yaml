@@ -302,6 +302,100 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/manage/v1/athletes/{athlete_id}/external-candidates/:
+    get:
+      operationId: external_candidates
+      description: 'BL-77: кандидаты федерации для карточки спортсмена — оценка и
+        причины.'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalCandidates'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/external-links/:
+    post:
+      operationId: link_external
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalLinkRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ExternalLinkRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ExternalLinkRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/athletes/{athlete_id}/external-links/{external_id}/reject/:
+    post:
+      operationId: reject_external
+      description: 'Снять связь или «Не он»: пара запоминается, автосвязь её не восстановит.'
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: external_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteCard'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/athletes/{athlete_id}/leave/:
     post:
       operationId: leave_club
@@ -645,6 +739,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/club/:
+    get:
+      operationId: club_settings
+      description: 'BL-77: «Название в протоколах» у карточки клуба организации.'
+      tags:
+      - club
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubSettings'
+          description: ''
+    patch:
+      operationId: update_club_settings
+      description: 'BL-77: «Название в протоколах» у карточки клуба организации.'
+      tags:
+      - club
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClubSettingsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClubSettingsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClubSettingsRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubSettings'
           description: ''
         '400':
           content:
@@ -1735,6 +1875,23 @@ components:
       - athlete_id
       - name
       - status
+    ClubSettings:
+      type: object
+      description: Настройки клуба для сопоставления с федерациями (BL-77).
+      properties:
+        name:
+          type: string
+          readOnly: true
+        protocol_names:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+          description: Как команда клуба пишется в протоколах федераций
+          maxItems: 50
+      required:
+      - name
+      - protocol_names
     CoachAthlete:
       type: object
       properties:
@@ -2155,6 +2312,55 @@ components:
       - id
       - name
       - upcoming
+    ExternalCandidate:
+      type: object
+      description: 'Кандидат федерации для спортсмена клуба (BL-77): оценка и причины;
+        exact — точное совпадение.'
+      properties:
+        external_athlete_id:
+          type: integer
+        source:
+          type: string
+        full_name:
+          type: string
+        birth_year:
+          type:
+          - integer
+          - 'null'
+        team:
+          type: string
+        region:
+          type: string
+        profile_url:
+          type: string
+        score:
+          type: integer
+        reasons:
+          type: array
+          items:
+            type: string
+        exact:
+          type: boolean
+      required:
+      - birth_year
+      - exact
+      - external_athlete_id
+      - full_name
+      - profile_url
+      - reasons
+      - region
+      - score
+      - source
+      - team
+    ExternalCandidates:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalCandidate'
+      required:
+      - candidates
     ExternalLink:
       type: object
       properties:
@@ -2170,12 +2376,23 @@ components:
           - 'null'
         profile_url:
           type: string
+        auto:
+          type: boolean
+          description: Связано автоматически по точному совпадению (BL-77)
       required:
+      - auto
       - birth_year
       - full_name
       - id
       - profile_url
       - source
+    ExternalLinkRequestRequest:
+      type: object
+      properties:
+        external_athlete_id:
+          type: integer
+      required:
+      - external_athlete_id
     Features:
       type: object
       properties:
@@ -2711,6 +2928,17 @@ components:
           type: boolean
           description: Менеджер подтвердил, что это другой человек, хотя нашлись похожие
             (BL-70)
+    PatchedClubSettingsRequest:
+      type: object
+      description: Настройки клуба для сопоставления с федерациями (BL-77).
+      properties:
+        protocol_names:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+          description: Как команда клуба пишется в протоколах федераций
+          maxItems: 50
     PatchedDocumentUpdateRequest:
       type: object
       properties:

@@ -1134,6 +1134,14 @@ class Club(models.Model):
         related_name="club_cards",
         verbose_name="Организация на платформе",
     )
+    protocol_names = models.JSONField(
+        "Название в протоколах",
+        default=list,
+        db_default=[],  # старый код во время выката создаёт клуб без поля
+        blank=True,
+        help_text="Как команда клуба пишется в протоколах федераций: по ним спортсмен федерации связывается "
+        "со спортсменом клуба (BL-77). Название клуба учитывается само.",
+    )
 
     def __str__(self):
         return self.name
@@ -1534,3 +1542,32 @@ class AthleteExternalLink(OrgOwned):
 
     def __str__(self):
         return f"{self.athlete_id} ↔ {self.external_athlete_id}"
+
+
+class AthleteExternalLinkRejection(OrgOwned):
+    """«Не он»: менеджер снял связь или отклонил кандидата федерации (BL-77). Автосвязь эту пару не восстанавливает,
+    экран кандидатов её не предлагает; связать вручную можно — тогда отказ снимается."""
+
+    athlete = models.ForeignKey(
+        Athlete, on_delete=models.CASCADE, related_name="external_rejections", verbose_name="Спортсмен"
+    )
+    external_athlete = models.ForeignKey(
+        "federations.ExternalAthlete",
+        on_delete=models.CASCADE,
+        related_name="club_rejections",
+        verbose_name="Спортсмен федерации",
+    )
+    created_by = models.ForeignKey(
+        "users.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Кто отклонил"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Отклонено")
+
+    class Meta:
+        verbose_name = "Отказ от связи со спортсменом федерации"
+        verbose_name_plural = "Отказы от связи со спортсменами федераций"
+        constraints = [
+            models.UniqueConstraint(fields=["athlete", "external_athlete"], name="uniq_athlete_external_rejection")
+        ]
+
+    def __str__(self):
+        return f"{self.athlete_id} ✕ {self.external_athlete_id}"

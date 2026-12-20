@@ -124,6 +124,41 @@ class ExternalLinkSerializer(serializers.Serializer):
     full_name = serializers.CharField()
     birth_year = serializers.IntegerField(allow_null=True)
     profile_url = serializers.CharField()
+    auto = serializers.BooleanField(help_text="Связано автоматически по точному совпадению (BL-77)")
+
+
+class ExternalCandidateSerializer(serializers.Serializer):
+    """Кандидат федерации для спортсмена клуба (BL-77): оценка и причины; exact — точное совпадение."""
+
+    external_athlete_id = serializers.IntegerField()
+    source = serializers.CharField()
+    full_name = serializers.CharField()
+    birth_year = serializers.IntegerField(allow_null=True)
+    team = serializers.CharField()
+    region = serializers.CharField()
+    profile_url = serializers.CharField()
+    score = serializers.IntegerField()
+    reasons = serializers.ListField(child=serializers.CharField())
+    exact = serializers.BooleanField()
+
+
+class ExternalCandidatesSerializer(serializers.Serializer):
+    candidates = ExternalCandidateSerializer(many=True)
+
+
+class ExternalLinkRequestSerializer(serializers.Serializer):
+    external_athlete_id = serializers.IntegerField()
+
+
+class ClubSettingsSerializer(serializers.Serializer):
+    """Настройки клуба для сопоставления с федерациями (BL-77)."""
+
+    name = serializers.CharField(read_only=True)
+    protocol_names = serializers.ListField(
+        child=serializers.CharField(max_length=300, allow_blank=True),
+        max_length=50,
+        help_text="Как команда клуба пишется в протоколах федераций",
+    )
 
 
 class RepresentativeSerializer(serializers.Serializer):

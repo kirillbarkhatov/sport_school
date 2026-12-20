@@ -96,7 +96,7 @@ def absorb_inferred(profile, stats=None, log: list | None = None) -> int:
     from django.db import IntegrityError, transaction
 
     from federations.models import ExternalAthlete, RaceResult
-    from school.models import AthleteExternalLink
+    from school.models import AthleteExternalLink, AthleteExternalLinkRejection
 
     if profile.is_inferred:
         return 0
@@ -115,6 +115,12 @@ def absorb_inferred(profile, stats=None, log: list | None = None) -> int:
                 AthleteExternalLink.all_objects.filter(pk=link.pk).update(external_athlete=profile)
         except IntegrityError:
             AthleteExternalLink.all_objects.filter(pk=link.pk).delete()  # связь с профилем уже есть
+    for rejection in AthleteExternalLinkRejection.all_objects.filter(external_athlete=inferred):
+        try:  # «не он» относится к человеку, а не к записи: переходит к профилю
+            with transaction.atomic():
+                AthleteExternalLinkRejection.all_objects.filter(pk=rejection.pk).update(external_athlete=profile)
+        except IntegrityError:
+            AthleteExternalLinkRejection.all_objects.filter(pk=rejection.pk).delete()
     inferred.delete()
     if stats is not None:
         stats.inferred_merged += 1
@@ -128,7 +134,7 @@ def drop_orphans(source) -> int:
     from federations.models import ExternalAthlete
 
     orphans = ExternalAthlete.objects.filter(
-        source=source, is_inferred=True, results__isnull=True, club_links__isnull=True
+        source=source, is_inferred=True, results__isnull=True, club_links__isnull=True, club_rejections__isnull=True
     )
     deleted, _ = orphans.delete()
     return deleted

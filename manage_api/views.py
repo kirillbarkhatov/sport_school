@@ -357,6 +357,83 @@ class MergeView(WriteView):
         return Response(report)
 
 
+class ExternalCandidatesView(WriteView):
+    """BL-77: кандидаты федерации для карточки спортсмена — оценка и причины."""
+
+    @extend_schema(operation_id="external_candidates", responses={200: s.ExternalCandidatesSerializer})
+    def get(self, request, athlete_id: int):
+        from federations import linking
+
+        athlete = self.athlete(athlete_id)
+        return Response({"candidates": [c.as_dict() for c in linking.candidates(athlete, self.organization)]})
+
+
+class ExternalLinksView(WriteView):
+    @extend_schema(
+        operation_id="link_external",
+        request=s.ExternalLinkRequestSerializer,
+        responses={200: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int):
+        athlete = self.athlete(athlete_id)
+        data = self.input(s.ExternalLinkRequestSerializer)
+        try:
+            actions.link_external(
+                athlete, data["external_athlete_id"], organization=self.organization, actor=request.user
+            )
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response(self.card(athlete))
+
+
+class ExternalRejectView(WriteView):
+    """Снять связь или «Не он»: пара запоминается, автосвязь её не восстановит."""
+
+    @extend_schema(
+        operation_id="reject_external",
+        request=None,
+        responses={200: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int, external_id: int):
+        athlete = self.athlete(athlete_id)
+        try:
+            actions.reject_external(athlete, external_id, organization=self.organization, actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response(self.card(athlete))
+
+
+class ClubSettingsView(WriteView):
+    """BL-77: «Название в протоколах» у карточки клуба организации."""
+
+    def club(self):
+        found = clubs.organization_clubs(self.organization)
+        if not found:
+            raise Http404
+        return found[0]
+
+    @extend_schema(operation_id="club_settings", responses={200: s.ClubSettingsSerializer})
+    def get(self, request):
+        club = self.club()
+        return Response({"name": club.name, "protocol_names": club.protocol_names or []})
+
+    @extend_schema(
+        operation_id="update_club_settings",
+        request=s.ClubSettingsSerializer,
+        responses={200: s.ClubSettingsSerializer, 400: s.ErrorSerializer},
+    )
+    def patch(self, request):
+        from federations import linking
+
+        club = self.club()
+        data = self.input(s.ClubSettingsSerializer)
+        if "protocol_names" in data:
+            club.protocol_names = linking.clean_protocol_names(data["protocol_names"])
+            club.save(update_fields=["protocol_names"])
+            audit(self.organization, request.user, "manage_club_protocol_names", "club", club.pk)
+        return Response({"name": club.name, "protocol_names": club.protocol_names or []})
+
+
 class DocumentUploadView(WriteView):
     parser_classes = [MultiPartParser, FormParser]
 

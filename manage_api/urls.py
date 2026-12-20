@@ -18,6 +18,20 @@ urlpatterns = [
     path("athletes/<int:athlete_id>/leave/", views.LeaveView.as_view(), name="athlete-leave"),
     path("athletes/<int:athlete_id>/return/", views.ReturnView.as_view(), name="athlete-return"),
     path("athletes/<int:athlete_id>/merge/", views.MergeView.as_view(), name="athlete-merge"),
+    path(
+        "athletes/<int:athlete_id>/external-candidates/",
+        views.ExternalCandidatesView.as_view(),
+        name="athlete-external-candidates",
+    ),
+    path(
+        "athletes/<int:athlete_id>/external-links/", views.ExternalLinksView.as_view(), name="athlete-external-links"
+    ),
+    path(
+        "athletes/<int:athlete_id>/external-links/<int:external_id>/reject/",
+        views.ExternalRejectView.as_view(),
+        name="athlete-external-reject",
+    ),
+    path("club/", views.ClubSettingsView.as_view(), name="club-settings"),
     path("athletes/<int:athlete_id>/documents/", views.DocumentUploadView.as_view(), name="document-upload"),
     path("athletes/<int:athlete_id>/periods/", views.PeriodCreateView.as_view(), name="period-create"),
     path("athletes/<int:athlete_id>/photo/", views.PhotoView.as_view(), name="athlete-photo"),

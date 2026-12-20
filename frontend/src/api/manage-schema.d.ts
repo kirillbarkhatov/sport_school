@@ -138,6 +138,57 @@ export interface paths {
         patch: operations["update_athlete"];
         trace?: never;
     };
+    "/api/manage/v1/athletes/{athlete_id}/external-candidates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description BL-77: кандидаты федерации для карточки спортсмена — оценка и причины. */
+        get: operations["external_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/external-links/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["link_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/athletes/{athlete_id}/external-links/{external_id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Снять связь или «Не он»: пара запоминается, автосвязь её не восстановит. */
+        post: operations["reject_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/{athlete_id}/leave/": {
         parameters: {
             query?: never;
@@ -306,6 +357,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/club/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description BL-77: «Название в протоколах» у карточки клуба организации. */
+        get: operations["club_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description BL-77: «Название в протоколах» у карточки клуба организации. */
+        patch: operations["update_club_settings"];
         trace?: never;
     };
     "/api/manage/v1/coach/": {
@@ -813,6 +882,12 @@ export interface components {
             name: string;
             status: components["schemas"]["AttendanceStatusEnum"];
         };
+        /** @description Настройки клуба для сопоставления с федерациями (BL-77). */
+        ClubSettings: {
+            readonly name: string;
+            /** @description Как команда клуба пишется в протоколах федераций */
+            protocol_names: string[];
+        };
         CoachAthlete: {
             id: number;
             name: string;
@@ -977,12 +1052,33 @@ export interface components {
             entries: number;
             upcoming: boolean;
         };
+        /** @description Кандидат федерации для спортсмена клуба (BL-77): оценка и причины; exact — точное совпадение. */
+        ExternalCandidate: {
+            external_athlete_id: number;
+            source: string;
+            full_name: string;
+            birth_year: number | null;
+            team: string;
+            region: string;
+            profile_url: string;
+            score: number;
+            reasons: string[];
+            exact: boolean;
+        };
+        ExternalCandidates: {
+            candidates: components["schemas"]["ExternalCandidate"][];
+        };
         ExternalLink: {
             id: number;
             source: string;
             full_name: string;
             birth_year: number | null;
             profile_url: string;
+            /** @description Связано автоматически по точному совпадению (BL-77) */
+            auto: boolean;
+        };
+        ExternalLinkRequestRequest: {
+            external_athlete_id: number;
         };
         Features: {
             /** @description Ссылка «Прежний интерфейс сайта» — только суперпользователю */
@@ -1195,6 +1291,11 @@ export interface components {
             external_athlete_id?: number | null;
             /** @description Менеджер подтвердил, что это другой человек, хотя нашлись похожие (BL-70) */
             force_new?: boolean;
+        };
+        /** @description Настройки клуба для сопоставления с федерациями (BL-77). */
+        PatchedClubSettingsRequest: {
+            /** @description Как команда клуба пишется в протоколах федераций */
+            protocol_names?: string[];
         };
         PatchedDocumentUpdateRequest: {
             /** Format: date */
@@ -1745,6 +1846,92 @@ export interface operations {
             };
         };
     };
+    external_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCandidates"];
+                };
+            };
+        };
+    };
+    link_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalLinkRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExternalLinkRequestRequest"];
+                "multipart/form-data": components["schemas"]["ExternalLinkRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reject_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+                external_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     leave_club: {
         parameters: {
             query?: never;
@@ -2053,6 +2240,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    club_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubSettings"];
+                };
+            };
+        };
+    };
+    update_club_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedClubSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedClubSettingsRequest"];
+                "multipart/form-data": components["schemas"]["PatchedClubSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubSettings"];
                 };
             };
             400: {
