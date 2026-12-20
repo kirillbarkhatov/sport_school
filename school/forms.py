@@ -7,8 +7,8 @@ from django.utils import timezone
 from users.models import User
 from users.telegram_identity import (
     normalize_person_telegram_fields,
+    normalize_username,
     parse_telegram_reference,
-    telegram_url_from_username,
 )
 
 from .choices import TrainingEquipment, TrainingKind, TrainingLocation
@@ -142,6 +142,11 @@ class PersonForm(StyleFormMixin, forms.ModelForm):
         if "telegram_id" in self.fields:
             self.fields["telegram_id"].required = False
             self.fields["telegram_id"].widget.attrs["placeholder"] = "Например: 123456789"
+        if "club" in self.fields:
+            # BL-71: клуб — производное от открытого периода в клубе (school.clubs), руками не пишется
+            self.fields["club"].disabled = True
+            self.fields["club"].required = False
+            self.fields["club"].help_text = "Меняется периодом в клубе в карточке спортсмена"
         if "telegram" in self.fields:
             self.fields["telegram"].required = False
             self.fields["telegram"].widget.attrs["placeholder"] = "@username или https://t.me/username"
@@ -165,7 +170,7 @@ class PersonForm(StyleFormMixin, forms.ModelForm):
                 .first()
             )
             if user_with_username and user_with_username.tg_username:
-                normalized_telegram = telegram_url_from_username(user_with_username.tg_username)
+                normalized_telegram = normalize_username(user_with_username.tg_username)
             if not normalized_telegram:
                 from bot.models import TelegramParticipant
 
@@ -176,7 +181,7 @@ class PersonForm(StyleFormMixin, forms.ModelForm):
                     .first()
                 )
                 if participant_with_username and participant_with_username.username:
-                    normalized_telegram = telegram_url_from_username(participant_with_username.username)
+                    normalized_telegram = normalize_username(participant_with_username.username)
 
         if username_key and not normalized_tg_id:
             user_with_tg_id = User.objects.filter(tg_username__iexact=username_key).exclude(tg_id__isnull=True).first()

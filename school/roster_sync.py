@@ -317,7 +317,6 @@ def _create(row: RosterRow, entry, club, result: SyncResult, actor) -> Athlete:
             middlename=row.middlename or None,
             date_of_birth=row.date_of_birth,
             gender=gender,
-            club=club,
         )
     athlete = people_services.ensure_role(person, people_services.ATHLETE, rank=_rank(entry.rank) if entry else "")
     if entry and athlete.rank:

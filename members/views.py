@@ -53,7 +53,6 @@ from users.telegram_identity import (
     normalize_phone,
     normalize_username,
     parse_telegram_reference,
-    telegram_url_from_username,
 )
 from users.utils import get_person_queryset_for_user
 
@@ -568,7 +567,7 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
             person.telegram_id = user_id
             person_updates.append("telegram_id")
         if not person.telegram and latest.username:
-            person.telegram = telegram_url_from_username(latest.username)
+            person.telegram = normalize_username(latest.username)
             person_updates.append("telegram")
         if not person.phone and latest.phone:
             person.phone = latest.phone
@@ -628,7 +627,7 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                     surname=surname[:100],
                     name=name[:100],
                     phone=(participant.phone or "")[:15] or None,
-                    telegram=telegram_url_from_username(participant.username) if participant.username else None,
+                    telegram=normalize_username(participant.username) or None,
                     telegram_id=user_id,
                     gender=gender,
                     source="crm_interlocutor",
@@ -726,7 +725,7 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
         self.family_form = FamilyForm(request.POST)
         self.member_formset = FamilyMemberInlineFormSet(request.POST, prefix="members")
 
-        if self.family_form.is_valid() and self.member_formset.is_valid():
+        if self.family_form.is_valid() and self.member_formset.is_valid() and self._athletes_have_birth():
             with transaction.atomic():
                 family = self.family_form.save()
                 self._create_members(family, self.member_formset, actor=request.user)
@@ -734,6 +733,16 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
             return redirect("members:family_detail", pk=family.pk)
 
         return self.get(request, *args, **kwargs)
+
+    def _athletes_have_birth(self) -> bool:
+        """BL-71: новый спортсмен — только с датой рождения."""
+        ok = True
+        for form in self.member_formset:
+            data = getattr(form, "cleaned_data", None) or {}
+            if data.get("is_athlete") and not data.get("existing_person") and not data.get("date_of_birth"):
+                form.add_error(None, "Укажите дату рождения спортсмена.")
+                ok = False
+        return ok
 
     def _create_members(self, family: Family, formset, *, actor=None):
         for form in formset:
@@ -1194,6 +1203,13 @@ class PersonToggleAthleteView(ApprovedUserRequiredMixin, View):
                     }
                 )
             messages.success(request, message)
+            return redirect(redirect_url)
+
+        if not person.date_of_birth:  # BL-71: дата рождения обязательна для нового спортсмена
+            message = f"Укажите дату рождения: {person} — без неё спортсмена не завести."
+            if is_ajax:
+                return JsonResponse({"success": False, "is_athlete": False, "message": message}, status=400)
+            messages.error(request, message)
             return redirect(redirect_url)
 
         from school.seasons import current_season

@@ -102,6 +102,37 @@ class Person(OrgOwned):
         parts = [self.surname, self.name]
         return " ".join(part for part in parts if part)
 
+    def save(self, *args, **kwargs):
+        changed = self.normalize_contacts()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "telegram" in update_fields and "telegram_id" in changed:
+            kwargs["update_fields"] = [*update_fields, "telegram_id"]  # ID из ссылки tg://user?id=
+        super().save(*args, **kwargs)
+
+    def normalize_contacts(self) -> set[str]:
+        """BL-71: `telegram` — ник в нижнем регистре (ссылка строится при показе), `tg://user?id=` — в
+        `telegram_id`; телефон — `+7XXXXXXXXXX`, если в нём 11 цифр. Возвращает изменённые поля."""
+        from users.telegram_identity import normalize_phone
+
+        changed: set[str] = set()
+        if self.telegram:
+            username, _phone, tg_id = parse_telegram_reference(self.telegram)
+            if username and username != self.telegram:
+                self.telegram = username
+                changed.add("telegram")
+            elif not username and tg_id:
+                if not self.telegram_id:
+                    self.telegram_id = tg_id
+                    changed.add("telegram_id")
+                self.telegram = None
+                changed.add("telegram")
+        if self.phone:
+            digits = normalize_phone(self.phone)
+            if len(digits) == 11 and self.phone != f"+{digits}":
+                self.phone = f"+{digits}"
+                changed.add("phone")
+        return changed
+
     def get_absolute_url(self):
         return reverse("members:members_detail", args=[self.pk])
 
@@ -136,6 +167,14 @@ class Person(OrgOwned):
         verbose_name_plural = "Люди"
         ordering = [
             "surname",
+        ]
+        constraints = [
+            # BL-71: один Telegram ID — один человек в организации (номер телефона бывает общим — без уникальности)
+            models.UniqueConstraint(
+                fields=["organization", "telegram_id"],
+                condition=models.Q(telegram_id__isnull=False),
+                name="person_unique_org_telegram_id",
+            ),
         ]
 
 

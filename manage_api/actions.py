@@ -127,6 +127,8 @@ def create_athlete(data: dict, *, organization, actor) -> Athlete:
     for required in ("surname", "name", "gender"):
         if not values.get(required):
             raise ActionError("Укажите фамилию, имя и пол.")
+    if not values.get("date_of_birth"):
+        raise ActionError("Укажите дату рождения — без неё не найти дубль и не связать с федерацией.")  # BL-71
     # BL-70: через сервис people. Точный дубль (ФИО + дата) — тот же человек; похожие — решение менеджера.
     result = people_services.find_or_create_person(
         organization,

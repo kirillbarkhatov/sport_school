@@ -1771,16 +1771,12 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
             middlename=middlename or None,
             date_of_birth=dob,
             gender=gender,
-            club=club,
         )
     else:
         update_fields = []
         if not person.middlename and middlename:
             person.middlename = middlename
             update_fields.append("middlename")
-        if club and person.club_id != club.id:
-            person.club = club
-            update_fields.append("club")
         if update_fields:
             person.save(update_fields=update_fields)
 
@@ -1790,6 +1786,12 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
     elif rank and athlete.rank != rank:
         athlete.rank = rank
         athlete.save(update_fields=["rank"])
+
+    # BL-71/BL-75: клуб — только периодом в клубе; `Person.club` обновляется из него
+    from school import clubs
+
+    if club and clubs.open_membership(athlete) is None:
+        clubs.open_period(athlete, club, note="заявка на соревнование")
 
     return athlete
 

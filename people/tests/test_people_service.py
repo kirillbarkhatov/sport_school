@@ -30,10 +30,12 @@ def test_telegram_id_is_exact(org):
     assert match.kind == people.EXACT and match.person == p and match.reason == "telegram_id"
 
 
-def test_duplicate_telegram_id_gives_candidates(org):
-    a, b = _person(telegram_id=700000302), _person(surname="Иной", telegram_id=700000302)
-    match = people.find_person(org, telegram_id=700000302)
-    assert match.kind == people.CANDIDATES and {c.person for c in match.candidates} == {a, b}
+def test_duplicate_telegram_id_is_refused_by_database(org):
+    from django.db import IntegrityError, transaction
+
+    _person(telegram_id=700000302)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        _person(surname="Иной", telegram_id=700000302)
 
 
 def test_name_and_birth_exact_ignores_yo_and_case(org):

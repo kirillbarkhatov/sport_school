@@ -22,7 +22,6 @@ from users.telegram_identity import (
     normalize_phone,
     normalize_username,
     parse_telegram_reference,
-    telegram_url_from_username,
 )
 
 
@@ -73,7 +72,7 @@ def _ensure_person_telegram_link(user: User, profile: UserTelegramProfile) -> No
         return
 
     username = profile.username or _normalize_username(user.tg_username)
-    desired_url = telegram_url_from_username(username)
+    desired_url = normalize_username(username)  # BL-71: ник, не ссылка
     desired_tg_id = profile.tg_id or user.tg_id
 
     update_fields: list[str] = []

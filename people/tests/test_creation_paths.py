@@ -56,14 +56,19 @@ def test_manage_create_exact_duplicate_is_refused(world, manager):
 
 def test_manage_create_similar_needs_force_new(world, manager):
     assert _create(manager).status_code == 201
-    response = _create(manager, date_of_birth=None)
+    response = _create(manager, date_of_birth="2011-06-01")  # тот же год, другая дата — только подсказка
     assert response.status_code == 409
-    assert response.json()["candidates"][0]["reasons"] == ["name"]
+    assert response.json()["candidates"][0]["reasons"] == ["name_year"]
     assert _count(world.orgs["KS"], surname="Дублев") == 1
-    forced = _create(manager, date_of_birth=None, force_new=True)
+    forced = _create(manager, date_of_birth="2011-06-01", force_new=True)
     assert forced.status_code == 201 and _count(world.orgs["KS"], surname="Дублев") == 2
     with organization_context(world.orgs["KS"]):
         assert AuditLog.objects.filter(action="person_created", payload__reason="manager_confirmed_new").exists()
+
+
+def test_manage_create_requires_birth_date(world, manager):
+    response = _create(manager, date_of_birth=None)
+    assert response.status_code == 400 and "дату рождения" in response.json()["detail"]
 
 
 def test_manage_create_does_not_see_other_org(world, manager):
