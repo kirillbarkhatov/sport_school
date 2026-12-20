@@ -53,7 +53,7 @@ def _serialize_enrollments(class_instance: Class) -> tuple[list[dict], dict[int,
                     "middlename": person.middlename,
                     "phone": person.phone,
                     "email": person.email,
-                    "telegram": person.telegram,
+                    "telegram": person.telegram_url,
                 },
             }
     return enrollments_payload, athletes

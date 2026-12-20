@@ -155,7 +155,13 @@ class ProtocolAdmin(admin.ModelAdmin):
 @admin.register(RaceResult)
 class RaceResultAdmin(admin.ModelAdmin):
     list_display = ("protocol", "version", "place", "name_raw", "team", "status", "total_ms", "points")
-    list_filter = ("status", "protocol__source", "protocol__competition__season")
+    # BL-76: «Спортсмен федерации — пусто» — непривязанные строки (однофамильцы-ровесники, без года)
+    list_filter = (
+        "status",
+        ("athlete", admin.EmptyFieldListFilter),
+        "protocol__source",
+        "protocol__competition__season",
+    )
     search_fields = ("name_raw", "team")
     raw_id_fields = ("protocol", "athlete")
 
@@ -167,7 +173,7 @@ class AthleteIdentifierInline(admin.TabularInline):
 
 @admin.register(ExternalAthlete)
 class ExternalAthleteAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "birth_year", "team", "region", "source")
-    list_filter = ("source", "region")
+    list_display = ("full_name", "birth_year", "team", "region", "source", "is_inferred")
+    list_filter = ("source", "is_inferred", "region")
     search_fields = ("full_name", "team")
     inlines = (AthleteIdentifierInline,)

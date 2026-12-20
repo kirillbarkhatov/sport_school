@@ -29,14 +29,13 @@ from organizations.auth import link_user_person, unlink_user_person
 from organizations.context import organization_context
 from organizations.models import AuditLog, Membership
 from school.models import Athlete, FamilyMember, Person
+from school.visibility import REPRESENTATIVE_RELATIONS  # взрослые члены семьи — одна модель видимости (BL-73)
 from users.models import UserAthleteLink, UserPersonLink, UserPersonLinkStatus
 
 from .models import RepresentativeInvitation
 
 INVITATION_DAYS = 7
 START_PREFIX = "inv_"
-# Взрослые члены семьи, которым выдаётся доступ к детям семьи
-REPRESENTATIVE_RELATIONS = ("mother", "father", "guardian", "representative", "grandmother", "grandfather")
 POSTPONE_DAYS = 3
 
 
@@ -272,6 +271,21 @@ def _person_in_org(user, organization):
 # --- Выдача и отзыв доступа -------------------------------------------------------------------------------------
 
 
+def _ensure_not_held_by_other(user, person: Person) -> None:
+    """D27: человек, уже связанный с другой учётной записью, не выдаётся второй — это дубль или чужой человек,
+    решает сотрудник (снять доступ у первой или объединить)."""
+    from users.models import User
+
+    held = (
+        Membership.objects.filter(organization=person.organization, person=person, status=Membership.Status.ACTIVE)
+        .exclude(user=user)
+        .exists()
+        or User.objects.filter(person=person).exclude(pk=user.pk).exists()
+    )
+    if held:
+        raise AccessError("Этот человек уже связан с другой учётной записью — проверьте, не дубль ли это.")
+
+
 def grant(user, person: Person, *, actor, reason: str) -> bool:
     """Единственный путь выдачи доступа (BL-66): связь с человеком, `Membership.person`, одобрение в организации,
     журнал `access_granted`. Повтор для того же человека ничего не меняет и не пишет журнал. Возвращает,
@@ -291,6 +305,7 @@ def grant(user, person: Person, *, actor, reason: str) -> bool:
         )
         if already:
             return False
+        _ensure_not_held_by_other(user, person)
         link.suggested_person = person
         link.matched_reasons = sorted({*(link.matched_reasons or []), reason})
         link.apply_decision(UserPersonLinkStatus.APPROVED, decided_by=actor if getattr(actor, "pk", None) else None)

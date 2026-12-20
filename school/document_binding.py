@@ -20,7 +20,6 @@ from .models import (
     Document,
     DocumentAIAnalysis,
     DocumentType,
-    Person,
 )
 
 _COMPETITION_DOC_TYPES = {
@@ -823,15 +822,17 @@ def create_athlete_from_analysis(*, document: Document, gender: str) -> Athlete:
     if not first_name:
         first_name = "Неизвестно"
 
-    person = Person.objects.create(
+    from people import services as people_services
+
+    # BL-70: через сервис people — точный дубль (ФИО + дата) даёт того же человека
+    person = people_services.find_or_create_person(
         surname=last_name,
         name=first_name,
         middlename=middle_name,
-        date_of_birth=_safe_date(person_block.get("birth_date")),
+        born=_safe_date(person_block.get("birth_date")),
         gender=gender,
+        source="ai_document",
+        force_new=True,
+        force_reason="staff_create_from_document",
     )
-    athlete = Athlete.objects.create(
-        person=person,
-        first_season="unknown",
-    )
-    return athlete
+    return people_services.ensure_role(person, people_services.ATHLETE, club_member=True)

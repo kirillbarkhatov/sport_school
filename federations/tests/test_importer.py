@@ -143,15 +143,16 @@ def test_protocol_rows_and_athletes(fgs):
     assert str(first.points) == "0.00" and first.raw["cup_points"] == "100"
     assert (dns.status, dns.place, dns.total_ms) == ("DNS", None, None)
     assert rows[5].raw["status_run"] == 1
-    # спортсмены — только по ссылке на профиль; коды сохранены, полной даты рождения нет
-    assert ExternalAthlete.objects.filter(source=fgs).count() == 2
+    # профили — только по ссылке на профиль; коды сохранены, полной даты рождения нет
+    assert ExternalAthlete.objects.filter(source=fgs, is_inferred=False).count() == 2
     athlete = first.athlete
     assert athlete.external_id == "9001" and athlete.birth_year == 2010 and athlete.gender == "M"
     assert set(AthleteIdentifier.objects.filter(athlete=athlete).values_list("kind", "value")) == {
         ("ruscode", "0000001"),
         ("spb", "СПБ-00001"),
     }
-    assert rows[1].athlete is None
+    # BL-76: строка без профиля и кода — выведенный спортсмен федерации (ФИО + год), не профиль
+    assert rows[1].athlete is None or rows[1].athlete.is_inferred
 
 
 def test_protocol_without_competition_is_problem(fgs):

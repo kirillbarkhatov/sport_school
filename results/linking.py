@@ -17,7 +17,10 @@ from .models import ResultEntry, ResultsEvent
 
 
 def normalize_name(text: str) -> str:
-    return " ".join(text.lower().replace("ё", "е").replace("-", " ").split())
+    """Общий хелпер `people.normalize` (BL-69): регистр, «ё» = «е», дефисы — пробел."""
+    from people.normalize import normalize_name as _normalize_name
+
+    return _normalize_name(text)
 
 
 def _name_keys(full_name: str) -> list[str]:

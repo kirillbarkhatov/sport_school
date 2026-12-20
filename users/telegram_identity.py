@@ -95,8 +95,5 @@ def normalize_person_telegram_fields(
     username_key, _, parsed_id = parse_telegram_reference(telegram)
     normalized_id = telegram_id or parsed_id
 
-    normalized_telegram = ""
-    if username_key:
-        normalized_telegram = telegram_url_from_username(username_key)
-
-    return normalized_telegram, normalized_id
+    # BL-71: в `Person.telegram` хранится ник в нижнем регистре, ссылка строится при показе
+    return username_key, normalized_id

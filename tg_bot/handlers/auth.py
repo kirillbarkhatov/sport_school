@@ -22,7 +22,7 @@ from tg_bot.services.training_overview import (
     get_upcoming_trainings_for_user,
 )
 from tg_bot.services.user_sync import ensure_user_for_start_async
-from users.models import User, UserPersonLinkStatus
+from users.models import UserPersonLinkStatus
 from users.tasks import notify_pending_user_task, schedule_pending_user_notifications
 
 logger = logging.getLogger(__name__)
@@ -305,61 +305,3 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             text="\n".join(prompt_lines),
             reply_markup=quick_commands_markup,
         )
-
-
-async def register(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not context.args:
-        await context.bot.send_message(chat_id=update.effective_chat.id, text="Укажите id занятия")
-        logger.warning("Команда /register без аргументов от tg_id=%s", update.effective_user.id)
-        return
-
-    class_id = context.args[0]
-    from school.models import Athlete, Class, ClassEnrollment, Person
-
-    tg_id = update.effective_user.id
-    user = await sync_to_async(User.objects.filter(tg_id=tg_id).first)()
-
-    if not user:
-        await context.bot.send_message(chat_id=update.effective_chat.id, text="Сначала выполните /start")
-        logger.warning("Попытка /register без связанного пользователя tg_id=%s", tg_id)
-        return
-
-    person, _ = await sync_to_async(Person.objects.get_or_create)(
-        surname=user.tg_last_name or user.tg_first_name,
-        name=user.tg_first_name,
-        defaults={"gender": "male"},
-    )
-    athlete, _ = await sync_to_async(Athlete.objects.get_or_create)(
-        person=person,
-        defaults={"first_season": "unknown"},
-    )
-    class_instance = await sync_to_async(Class.objects.get)(pk=class_id)
-    await sync_to_async(ClassEnrollment.objects.get_or_create)(athlete=athlete, class_instance=class_instance)
-
-    await context.bot.send_message(chat_id=update.effective_chat.id, text="Вы зарегистрированы")
-    logger.info("Пользователь tg_id=%s зарегистрировался на занятие %s", tg_id, class_id)
-
-
-async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not context.args:
-        await context.bot.send_message(chat_id=update.effective_chat.id, text="Укажите id занятия")
-        logger.warning("Команда /confirm без аргументов от tg_id=%s", update.effective_user.id)
-        return
-
-    class_id = context.args[0]
-    from school.models import ClassEnrollment
-
-    tg_id = update.effective_user.id
-    user = await sync_to_async(User.objects.filter(tg_id=tg_id).first)()
-    if not user:
-        await context.bot.send_message(chat_id=update.effective_chat.id, text="Сначала выполните /start")
-        logger.warning("Попытка /confirm без связанного пользователя tg_id=%s", tg_id)
-        return
-
-    enrollments = ClassEnrollment.objects.filter(
-        class_instance_id=class_id,
-        athlete__person__surname=user.tg_last_name or user.tg_first_name,
-    )
-    await sync_to_async(enrollments.update)(confirmed=True)
-    await context.bot.send_message(chat_id=update.effective_chat.id, text="Участие подтверждено")
-    logger.info("Пользователь tg_id=%s подтвердил участие в занятии %s", tg_id, class_id)

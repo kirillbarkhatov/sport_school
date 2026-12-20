@@ -76,7 +76,12 @@ def create_representative(
                 break
     person_created = person is None
     if person_created:
-        person = Person.objects.create(
+        from people.services import create_person
+
+        person = create_person(
+            family.organization,
+            source="representative",
+            actor=actor,
             surname=surname,
             name=name,
             middlename=middlename,

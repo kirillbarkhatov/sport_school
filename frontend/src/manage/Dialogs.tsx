@@ -7,8 +7,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   type AthleteCard,
   type AthleteWrite,
+  ManageApiError,
   type MergeResult,
   type PeriodWrite,
+  type PersonCandidate,
   type SimilarAthlete,
 } from "./api";
 import { formatDate, useManage } from "./context";
@@ -59,6 +61,7 @@ export function AthleteForm({
     ...initial,
   }));
   const [similar, setSimilar] = useState<SimilarAthlete[]>([]);
+  const [duplicates, setDuplicates] = useState<PersonCandidate[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<AthleteWrite>) => setForm((f) => ({ ...f, ...patch }));
@@ -86,6 +89,20 @@ export function AthleteForm({
       } else {
         onSaved(await api.createAthlete(form));
       }
+    } catch (err) {
+      if (err instanceof ManageApiError && err.status === 409) {
+        setDuplicates((err.body.candidates as PersonCandidate[] | undefined) ?? []);
+      }
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+
+  const forceCreate = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await api.createAthlete({ ...form, force_new: true }));
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -137,6 +154,22 @@ export function AthleteForm({
             ))}
           </div>
         </div>
+        {duplicates.length > 0 && (
+          <div className="note" role="alert" aria-label="Похожие люди">
+            <b>Похожие люди уже есть в базе</b> — проверьте, не тот же ли это человек:
+            <ul>
+              {duplicates.map((c) => (
+                <li key={c.person_id}>
+                  {c.surname} {c.name} {c.middlename} · {formatDate(c.date_of_birth)}
+                  {c.is_athlete ? " · спортсмен" : ""}
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="btn" disabled={busy} onClick={forceCreate}>
+              Это другой человек — создать
+            </button>
+          </div>
+        )}
         {similar.length > 0 && (
           <div className="note" role="status">
             <b>Похожие карточки уже есть</b> — проверьте, не тот же ли это человек:

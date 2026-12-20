@@ -11,7 +11,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -85,7 +85,6 @@ from school.tasks import (
 )
 from users.mixins import ApprovedUserRequiredMixin, StaffAreaRequiredMixin, staff_area_required
 from users.utils import (
-    ensure_user_athlete_links,
     get_athlete_queryset_for_user,
     get_available_athlete_queryset_for_user,
     get_class_queryset_for_user,
@@ -266,7 +265,7 @@ class UserMainInfoView(ApprovedUserRequiredMixin, TemplateView):
         month_limit = today + timedelta(days=31)
 
         athletes = (
-            get_available_athlete_queryset_for_user(user, ensure_family_links=True)
+            get_available_athlete_queryset_for_user(user)
             .select_related("person", "person__club")
             .prefetch_related(Prefetch("groups_athletes", queryset=Group.objects.order_by("name")))
             .order_by("person__surname", "person__name")
@@ -478,7 +477,7 @@ class AthleteCompactEditView(ApprovedUserRequiredMixin, View):
         athlete = get_object_or_404(Athlete, pk=pk)
         if is_privileged(request.user):
             return athlete
-        allowed = get_available_athlete_queryset_for_user(request.user, ensure_family_links=True)
+        allowed = get_available_athlete_queryset_for_user(request.user)
         if allowed.filter(id=athlete.id).exists():
             return athlete
         if request.user.is_approved:
@@ -909,7 +908,7 @@ def _get_visible_competition_entries(user, competition: Competition, available_a
 
 def _athlete_filter_queryset(user, club_id=None, year_from=None, year_to=None, order="surname"):
     qs = (
-        get_available_athlete_queryset_for_user(user, ensure_family_links=True)
+        get_available_athlete_queryset_for_user(user)
         .select_related("person__club")
         .prefetch_related(Prefetch("groups_athletes", queryset=Group.objects.order_by("name")))
     )
@@ -1758,48 +1757,41 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
     club = data["club"]
     rank = data["rank"]
 
-    person_qs = Person.objects.filter(
-        surname__iexact=surname,
-        name__iexact=name,
-        date_of_birth=dob,
-        gender=gender,
-    )
-    if middlename:
-        person_qs = person_qs.filter(middlename__iexact=middlename)
-    else:
-        person_qs = person_qs.filter(Q(middlename__isnull=True) | Q(middlename=""))
+    from people import services as people_services
 
-    person = person_qs.first()
+    # BL-70: через сервис people (только сотрудник, D27) — точный дубль (ФИО + дата) даёт того же человека
+    match = people_services.find_person(surname=surname, name=name, middlename=middlename or None, born=dob)
+    person = match.person if match.kind == people_services.EXACT else None
     if not person:
-        person = Person.objects.create(
+        person = people_services.create_person(
+            source="competition_form",
+            reason="staff_create" if match.kind == people_services.CANDIDATES else "",
             surname=surname,
             name=name,
             middlename=middlename or None,
             date_of_birth=dob,
             gender=gender,
-            club=club,
         )
     else:
         update_fields = []
         if not person.middlename and middlename:
             person.middlename = middlename
             update_fields.append("middlename")
-        if club and person.club_id != club.id:
-            person.club = club
-            update_fields.append("club")
         if update_fields:
             person.save(update_fields=update_fields)
 
     athlete = Athlete.objects.filter(person=person).first()
     if not athlete:
-        athlete = Athlete.objects.create(
-            person=person,
-            first_season="unknown",
-            rank=rank,
-        )
+        athlete = people_services.ensure_role(person, people_services.ATHLETE, rank=rank)
     elif rank and athlete.rank != rank:
         athlete.rank = rank
         athlete.save(update_fields=["rank"])
+
+    # BL-71/BL-75: клуб — только периодом в клубе; `Person.club` обновляется из него
+    from school import clubs
+
+    if club and clubs.open_membership(athlete) is None:
+        clubs.open_period(athlete, club, note="заявка на соревнование")
 
     return athlete
 
@@ -1820,7 +1812,7 @@ class CompetitionApplyView(View):
         )
 
     def _get_available_athletes(self, request):
-        qs = get_available_athlete_queryset_for_user(request.user, ensure_family_links=True)
+        qs = get_available_athlete_queryset_for_user(request.user)
         return qs.select_related("person__club").prefetch_related(
             Prefetch("groups_athletes", queryset=Group.objects.order_by("name"))
         )
@@ -1880,13 +1872,14 @@ class CompetitionApplyView(View):
 
         athlete_form = CompetitionApplyAthleteForm(request.POST)
         if _has_new_athlete_payload(request.POST):
+            if not is_privileged(request.user):
+                # D27: спортсмена по введённым ФИО и дате добавляет только сотрудник; связь с учётной записью
+                # по введённым данным не создаётся.
+                messages.error(request, "Нового спортсмена добавляет менеджер клуба. Напишите ему, чтобы добавить.")
+                context = self._build_context(request, competition, link)
+                return render(request, self.template_name, context)
             if athlete_form.is_valid():
                 athlete = _get_or_create_athlete_from_form(athlete_form)
-                ensure_user_athlete_links(
-                    request.user,
-                    Athlete.objects.filter(pk=athlete.pk),
-                    source="self_created",
-                )
                 available_ids.add(athlete.pk)
                 selected_ids.add(athlete.pk)
             else:
@@ -1974,11 +1967,7 @@ class CompetitionApplyToggleView(LoginRequiredMixin, View):
         except TypeError, ValueError:
             return JsonResponse({"success": False, "error": "bad_athlete"}, status=400)
 
-        available_ids = set(
-            get_available_athlete_queryset_for_user(request.user, ensure_family_links=True).values_list(
-                "id", flat=True
-            )
-        )
+        available_ids = set(get_available_athlete_queryset_for_user(request.user).values_list("id", flat=True))
         if athlete_id_int not in available_ids:
             return JsonResponse({"success": False, "error": "forbidden"}, status=403)
 

@@ -8,6 +8,7 @@ import { Icon } from "../shared/icons";
 import { Modal } from "./Modal";
 import { PhotoDialog } from "./PhotoDialog";
 import { AccessDialog } from "./AccessDialog";
+import { FederationLinks, WhyNotVisible } from "./People";
 import { UnboundPanel, UploadQueue } from "./DropUpload";
 import { queueItems, type QueueItem, uploadQueue, useDropTarget } from "./drop";
 import { cached, remember } from "./cache";
@@ -249,7 +250,15 @@ export function AthleteDrawer({
             </div>
             <div className="db">
               {tab === "main" && (
-                <MainTab card={card} editable={editable} onGiveAccess={(personId) => setDialog({ kind: "access", personId })} />
+                <>
+                  <MainTab card={card} editable={editable} onGiveAccess={(personId) => setDialog({ kind: "access", personId })} />
+                  {editable && (
+                    <>
+                      <FederationLinks card={card} onCard={setCard} />
+                      <WhyNotVisible athleteId={card.id} onGiveAccess={(personId) => setDialog({ kind: "access", personId })} />
+                    </>
+                  )}
+                </>
               )}
               {tab === "documents" && (
                 <div className={`dropzone${tabOver ? " over" : ""}`} {...(editable ? tabDrop : {})}>

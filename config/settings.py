@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "organizations",
     "federations",
     "access",
+    "people",
     "consents",
     "cabinet",
     "manage_api",  # BL-58: кабинет менеджера
@@ -339,9 +340,7 @@ TELEGRAM_DOC_IMPORT_CHAT_IDS = [
 # Групповые чаты клуба, участникам которых бот предлагает онбординг (BL-66; раньше были зашиты в код)
 TELEGRAM_ONBOARDING_CHAT_IDS = frozenset(
     int(chat_id.strip())
-    for chat_id in os.getenv(
-        "TELEGRAM_ONBOARDING_CHAT_IDS", "-1002102842870,-1003506899595,-1003528047322"
-    ).split(",")
+    for chat_id in os.getenv("TELEGRAM_ONBOARDING_CHAT_IDS", "-1002102842870,-1003506899595,-1003528047322").split(",")
     if chat_id.strip().lstrip("-").isdigit()
 )
 _telegram_doc_ext = [
@@ -626,6 +625,7 @@ CELERY_QUEUE_FEDERATIONS = os.getenv("CELERY_QUEUE_FEDERATIONS", "federations")
 FEDERATIONS_SYNC_SCHEDULE_ENABLED = env_bool("FEDERATIONS_SYNC_SCHEDULE_ENABLED", True)
 CELERY_TASK_ROUTES = {
     "federations.sync_run": {"queue": CELERY_QUEUE_FEDERATIONS},
+    "federations.autolink": {"queue": CELERY_QUEUE_FEDERATIONS},
     "school.tasks.enqueue_documents_for_ai_analysis": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
     "school.tasks.analyze_documents_batch_task": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},
     "school.tasks.sync_documents_from_storage_task": {"queue": CELERY_QUEUE_DOCS_ANALYSIS},

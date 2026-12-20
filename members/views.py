@@ -1,5 +1,4 @@
 import re
-from datetime import date
 from decimal import Decimal
 
 from django.contrib import messages
@@ -21,6 +20,7 @@ from members.tasks import run_person_dedup_job_task
 from organizations.externals import EXTERNAL_FILTER_PARAM, apply_external_filter
 from organizations.permissions import authorize, is_privileged  # noqa: F401
 from organizations.scoping import users_in_organization
+from people import services as people_services
 from school.forms import (
     AthleteContractForm,
     ExistingFamilyMemberFormSet,
@@ -32,7 +32,6 @@ from school.forms import (
     PersonForm,
 )
 from school.models import (
-    Athlete,
     AthleteContract,
     Club,
     DiscountType,
@@ -54,7 +53,6 @@ from users.telegram_identity import (
     normalize_phone,
     normalize_username,
     parse_telegram_reference,
-    telegram_url_from_username,
 )
 from users.utils import get_person_queryset_for_user
 
@@ -287,30 +285,36 @@ class PersonCreateView(ApprovedUserRequiredMixin, CreateView):
             form.add_error(None, "Чтобы сделать человека контактом, необходимо выбрать семью.")
             return self.form_invalid(form)
 
-        with transaction.atomic():
-            self.object = form.save()
-
-            if selected_family:
-                membership, _ = FamilyMember.objects.get_or_create(
-                    family=selected_family,
-                    person=self.object,
-                    defaults={"relation": relation},
+        try:
+            with transaction.atomic():
+                # BL-70: через сервис people — точный дубль (Telegram ID, ФИО + дата) не создаётся
+                self.object = people_services.save_new_person(
+                    form.save(commit=False), source="crm_person_form", actor=request.user
                 )
-                if membership.relation != relation:
-                    membership.relation = relation
-                    membership.save(update_fields=["relation"])
-                if make_contact and selected_family.contact_person_id != self.object.pk:
-                    selected_family.contact_person = self.object
-                    selected_family.save(update_fields=["contact_person"])
+                if selected_family:
+                    membership, _ = FamilyMember.objects.get_or_create(
+                        family=selected_family,
+                        person=self.object,
+                        defaults={"relation": relation},
+                    )
+                    if membership.relation != relation:
+                        membership.relation = relation
+                        membership.save(update_fields=["relation"])
+                    if make_contact and selected_family.contact_person_id != self.object.pk:
+                        selected_family.contact_person = self.object
+                        selected_family.save(update_fields=["contact_person"])
 
-                membership_payload = {
-                    "family_id": selected_family.pk,
-                    "family_name": selected_family.family_name or "Без названия",
-                    "relation": membership.relation,
-                    "relation_display": dict(FamilyMember.FAMILY_RELATION).get(
-                        membership.relation, membership.relation
-                    ),
-                }
+                    membership_payload = {
+                        "family_id": selected_family.pk,
+                        "family_name": selected_family.family_name or "Без названия",
+                        "relation": membership.relation,
+                        "relation_display": dict(FamilyMember.FAMILY_RELATION).get(
+                            membership.relation, membership.relation
+                        ),
+                    }
+        except people_services.PeopleError as exc:
+            form.add_error(None, str(exc))
+            return self.form_invalid(form)
 
         messages.success(request, "Участник успешно добавлен.")
 
@@ -432,7 +436,6 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                 else:
                     person_by_username[username_key] = person
 
-        sync_updates: dict[int, int] = {}
         for summary in summaries:
             if summary["linked_person"]:
                 continue
@@ -442,16 +445,8 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                 if summary_username:
                     resolved_person = person_by_username.get(summary_username)
             if resolved_person:
-                summary["linked_person"] = resolved_person
-                sync_updates[summary["user_id"]] = resolved_person.id
-
-        if sync_updates:
-            now = timezone.now()
-            for user_id, person_id in sync_updates.items():
-                TelegramParticipant.objects.filter(user_id=user_id, linked_person__isnull=True).update(
-                    linked_person_id=person_id,
-                    linked_at=now,
-                )
+                # BL-73: участие в чате — только подсказка (решение владельца 20.12), связь ставит сотрудник
+                summary["suggested_person"] = resolved_person
 
         summaries.sort(key=lambda item: item["last_seen"] or timezone.now(), reverse=True)
         return summaries
@@ -572,7 +567,7 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
             person.telegram_id = user_id
             person_updates.append("telegram_id")
         if not person.telegram and latest.username:
-            person.telegram = telegram_url_from_username(latest.username)
+            person.telegram = normalize_username(latest.username)
             person_updates.append("telegram")
         if not person.phone and latest.phone:
             person.phone = latest.phone
@@ -627,14 +622,18 @@ class TelegramInterlocutorListView(ApprovedUserRequiredMixin, TemplateView):
                 name = "Telegram"
 
             with transaction.atomic():
-                person = Person.objects.create(
+                # BL-70: через сервис people — тот же Telegram ID даёт того же человека, а не второго
+                person = people_services.find_or_create_person(
                     surname=surname[:100],
                     name=name[:100],
-                    middlename="",
                     phone=(participant.phone or "")[:15] or None,
-                    telegram=telegram_url_from_username(participant.username) if participant.username else "",
+                    telegram=normalize_username(participant.username) or None,
                     telegram_id=user_id,
                     gender=gender,
+                    source="crm_interlocutor",
+                    actor=request.user,
+                    force_new=True,
+                    force_reason="staff_create_from_chat",
                 )
                 self._link_interlocutor(user_id=user_id, person=person, actor=request.user)
 
@@ -726,27 +725,43 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
         self.family_form = FamilyForm(request.POST)
         self.member_formset = FamilyMemberInlineFormSet(request.POST, prefix="members")
 
-        if self.family_form.is_valid() and self.member_formset.is_valid():
+        if self.family_form.is_valid() and self.member_formset.is_valid() and self._athletes_have_birth():
             with transaction.atomic():
                 family = self.family_form.save()
-                self._create_members(family, self.member_formset)
+                self._create_members(family, self.member_formset, actor=request.user)
             messages.success(request, "Семья успешно создана")
             return redirect("members:family_detail", pk=family.pk)
 
         return self.get(request, *args, **kwargs)
 
-    def _create_members(self, family: Family, formset):
+    def _athletes_have_birth(self) -> bool:
+        """BL-71: новый спортсмен — только с датой рождения."""
+        ok = True
+        for form in self.member_formset:
+            data = getattr(form, "cleaned_data", None) or {}
+            if data.get("is_athlete") and not data.get("existing_person") and not data.get("date_of_birth"):
+                form.add_error(None, "Укажите дату рождения спортсмена.")
+                ok = False
+        return ok
+
+    def _create_members(self, family: Family, formset, *, actor=None):
         for form in formset:
             if not form.cleaned_data or not any(form.cleaned_data.values()):
                 continue
             person = form.cleaned_data.get("existing_person")
             if not person:
-                person = Person.objects.create(
+                # BL-70: через сервис people; точный дубль (ФИО + дата) — тот же человек. Даты нет — пусто,
+                # а не 01.01.1970.
+                person = people_services.find_or_create_person(
                     surname=form.cleaned_data.get("surname"),
                     name=form.cleaned_data.get("name"),
                     middlename=form.cleaned_data.get("middlename"),
-                    date_of_birth=form.cleaned_data.get("date_of_birth") or date(1970, 1, 1),
+                    born=form.cleaned_data.get("date_of_birth"),
                     gender=form.cleaned_data.get("gender") or Person.GENDER_CHOICES[0][0],
+                    source="crm_family",
+                    actor=actor,
+                    force_new=True,
+                    force_reason="staff_family_form",
                 )
 
             relation = form.cleaned_data.get("relation")
@@ -760,10 +775,7 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
                 member.save(update_fields=["relation"])
 
             if form.cleaned_data.get("is_athlete") and not hasattr(person, "athlete"):
-                athlete = Athlete.objects.create(
-                    person=person,
-                    first_season="unknown",
-                )
+                athlete = people_services.ensure_role(person, people_services.ATHLETE, club_member=True, actor=actor)
             elif hasattr(person, "athlete"):
                 athlete = person.athlete
             else:
@@ -812,19 +824,7 @@ class FamilyDetailView(ApprovedUserRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         family: Family = self.object
         memberships = list(family.members.select_related("person"))
-        # ensure profiles exist для семейных спортсменов
-        for membership in memberships:
-            person = membership.person
-            if hasattr(person, "athlete"):
-                profile, _ = FamilyAthleteProfile.objects.get_or_create(
-                    family=family,
-                    athlete=person.athlete,
-                    defaults={
-                        "monthly_fee": Decimal("0.00"),
-                        "discount_type": DiscountType.NONE,
-                        "discount_value": Decimal("0.00"),
-                    },
-                )
+        # BL-73: профили создаются вместе с членом семьи (school.families), страница только читает
         profiles = (
             FamilyAthleteProfile.objects.filter(family=family)
             .select_related("athlete__person")
@@ -1205,9 +1205,18 @@ class PersonToggleAthleteView(ApprovedUserRequiredMixin, View):
             messages.success(request, message)
             return redirect(redirect_url)
 
+        if not person.date_of_birth:  # BL-71: дата рождения обязательна для нового спортсмена
+            message = f"Укажите дату рождения: {person} — без неё спортсмена не завести."
+            if is_ajax:
+                return JsonResponse({"success": False, "is_athlete": False, "message": message}, status=400)
+            messages.error(request, message)
+            return redirect(redirect_url)
+
         from school.seasons import current_season
 
-        athlete = Athlete.objects.create(person=person, first_season=current_season())
+        athlete = people_services.ensure_role(
+            person, people_services.ATHLETE, club_member=True, actor=request.user, first_season=current_season()
+        )
 
         for membership in person.familymember_set.select_related("family"):
             family = membership.family

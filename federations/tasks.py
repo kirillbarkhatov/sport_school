@@ -14,7 +14,20 @@ logger = logging.getLogger(__name__)
 @shared_task(name="federations.sync_run", ignore_result=True)
 def sync_run_task(run_id: int) -> None:
     """Выполнить запуск сбора. Повторная доставка (acks_late) не запускает его второй раз: статус уже не pending."""
-    sync.execute_run(run_id)
+    run = sync.execute_run(run_id)
+    if run is not None and run.status in (run.Status.SUCCESS, run.Status.PARTIAL):
+        autolink_task.delay()
+
+
+@shared_task(name="federations.autolink", ignore_result=True)
+def autolink_task() -> None:
+    """BL-77: после сбора — связать спортсменов клубов с точными совпадениями. Повтор ничего не меняет."""
+    from federations import linking
+
+    results = linking.autolink_all()
+    linked = sum(len(r.linked) for r in results.values())
+    if linked:
+        logger.info("federations autolink: связей %s в организациях %s", linked, len(results))
 
 
 def enqueue(run) -> None:

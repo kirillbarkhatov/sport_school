@@ -44,6 +44,7 @@ from users import site_access
 from users.models import UserPersonLink
 
 from . import actions, coach, exports, files, search, sections, staff
+from . import people as people_screens
 from . import roster as builders
 from . import serializers as s
 from .permissions import IsClubStaff, IsCoachView, IsSiteUser, organization_of
@@ -275,12 +276,14 @@ class AthleteCreateView(WriteView):
     @extend_schema(
         operation_id="create_athlete",
         request=s.AthleteWriteSerializer,
-        responses={201: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+        responses={201: s.AthleteCardSerializer, 400: s.ErrorSerializer, 409: s.DuplicateErrorSerializer},
     )
     def post(self, request):
         data = self.input(s.AthleteWriteSerializer)
         try:
             athlete = actions.create_athlete(data, organization=self.organization, actor=request.user)
+        except actions.DuplicateError as exc:
+            return Response({"detail": str(exc), "candidates": exc.candidates}, status=409)
         except actions.ActionError as exc:
             return _bad(exc)
         return Response(self.card(athlete), status=201)
@@ -353,6 +356,83 @@ class MergeView(WriteView):
         except actions.ActionError as exc:
             return _bad(exc)
         return Response(report)
+
+
+class ExternalCandidatesView(WriteView):
+    """BL-77: кандидаты федерации для карточки спортсмена — оценка и причины."""
+
+    @extend_schema(operation_id="external_candidates", responses={200: s.ExternalCandidatesSerializer})
+    def get(self, request, athlete_id: int):
+        from federations import linking
+
+        athlete = self.athlete(athlete_id)
+        return Response({"candidates": [c.as_dict() for c in linking.candidates(athlete, self.organization)]})
+
+
+class ExternalLinksView(WriteView):
+    @extend_schema(
+        operation_id="link_external",
+        request=s.ExternalLinkRequestSerializer,
+        responses={200: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int):
+        athlete = self.athlete(athlete_id)
+        data = self.input(s.ExternalLinkRequestSerializer)
+        try:
+            actions.link_external(
+                athlete, data["external_athlete_id"], organization=self.organization, actor=request.user
+            )
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response(self.card(athlete))
+
+
+class ExternalRejectView(WriteView):
+    """Снять связь или «Не он»: пара запоминается, автосвязь её не восстановит."""
+
+    @extend_schema(
+        operation_id="reject_external",
+        request=None,
+        responses={200: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, athlete_id: int, external_id: int):
+        athlete = self.athlete(athlete_id)
+        try:
+            actions.reject_external(athlete, external_id, organization=self.organization, actor=request.user)
+        except actions.ActionError as exc:
+            return _bad(exc)
+        return Response(self.card(athlete))
+
+
+class ClubSettingsView(WriteView):
+    """BL-77: «Название в протоколах» у карточки клуба организации."""
+
+    def club(self):
+        found = clubs.organization_clubs(self.organization)
+        if not found:
+            raise Http404
+        return found[0]
+
+    @extend_schema(operation_id="club_settings", responses={200: s.ClubSettingsSerializer})
+    def get(self, request):
+        club = self.club()
+        return Response({"name": club.name, "protocol_names": club.protocol_names or []})
+
+    @extend_schema(
+        operation_id="update_club_settings",
+        request=s.ClubSettingsSerializer,
+        responses={200: s.ClubSettingsSerializer, 400: s.ErrorSerializer},
+    )
+    def patch(self, request):
+        from federations import linking
+
+        club = self.club()
+        data = self.input(s.ClubSettingsSerializer)
+        if "protocol_names" in data:
+            club.protocol_names = linking.clean_protocol_names(data["protocol_names"])
+            club.save(update_fields=["protocol_names"])
+            audit(self.organization, request.user, "manage_club_protocol_names", "club", club.pk)
+        return Response({"name": club.name, "protocol_names": club.protocol_names or []})
 
 
 class DocumentUploadView(WriteView):
@@ -953,6 +1033,121 @@ class AccessActionView(WriteView):
 
 
 # --- C5: вид тренера --------------------------------------------------------------------------------------
+
+
+# --- BL-79: люди -------------------------------------------------------------------------------------------------
+
+
+def _people_error(exc) -> Response:
+    return Response({"detail": str(exc)}, status=400)
+
+
+class ReadyView(ManageView):
+    @extend_schema(operation_id="people_ready", responses={200: s.ReadyRowSerializer(many=True)})
+    def get(self, request):
+        return Response(people_screens.ready(self.organization))
+
+
+class ReadyInviteView(WriteView):
+    @extend_schema(
+        operation_id="people_ready_invite",
+        request=None,
+        responses={201: s.ReadyInvitationSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, person_id: int):
+        try:
+            data = people_screens.invite(self.organization, person_id, actor=request.user)
+        except (people_screens.PeopleScreenError, access_services.AccessError) as exc:
+            return _people_error(exc)
+        return Response(data, status=201)
+
+
+class AthleteVisibilityView(WriteView):
+    @extend_schema(operation_id="athlete_visibility", responses={200: s.VisibilitySerializer})
+    def get(self, request, athlete_id: int):
+        return Response(people_screens.visibility(self.athlete(athlete_id), self.organization))
+
+
+class HintsView(ManageView):
+    @extend_schema(operation_id="people_hints", responses={200: s.HintsSerializer})
+    def get(self, request):
+        return Response({"hints": people_screens.hints(self.organization)})
+
+
+class HintActionView(WriteView):
+    @extend_schema(
+        operation_id="people_hint_action",
+        request=s.HintActionSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request, action: str):
+        if action not in ("accept", "dismiss"):
+            raise Http404
+        data = self.input(s.HintActionSerializer)
+        args = (self.organization, data["kind"], data["ref"], data["person_id"])
+        try:
+            if action == "accept":
+                detail = people_screens.accept_hint(*args, actor=request.user)
+            else:
+                people_screens.dismiss_hint(*args, actor=request.user)
+                detail = "Подсказка скрыта"
+        except people_screens.PeopleScreenError as exc:
+            return _people_error(exc)
+        return Response({"detail": detail})
+
+
+class FederationCandidatesView(ManageView):
+    @extend_schema(operation_id="federation_candidates", responses={200: s.FederationCandidatesSerializer})
+    def get(self, request):
+        return Response({"rows": people_screens.federation_candidates(self.organization)})
+
+
+class DuplicatesView(ManageView):
+    @extend_schema(operation_id="people_duplicates", responses={200: s.DuplicatesSerializer})
+    def get(self, request):
+        return Response(people_screens.duplicates(self.organization))
+
+
+class DuplicatesMergeView(WriteView):
+    @extend_schema(
+        operation_id="people_merge",
+        request=s.PeopleMergeSerializer,
+        responses={200: s.PeopleMergeResultSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request):
+        data = self.input(s.PeopleMergeSerializer)
+        try:
+            report = people_screens.merge(
+                self.organization,
+                data["keep_person_id"],
+                data["drop_person_id"],
+                actor=request.user,
+                dry_run=data["dry_run"],
+                cluster_id=data.get("cluster_id"),
+            )
+        except people_screens.PeopleScreenError as exc:
+            return _people_error(exc)
+        return Response(report)
+
+
+class DuplicatesDismissView(WriteView):
+    @extend_schema(
+        operation_id="people_duplicates_dismiss",
+        request=s.DuplicatesDismissSerializer,
+        responses={200: s.DoneSerializer, 400: s.ErrorSerializer},
+    )
+    def post(self, request):
+        data = self.input(s.DuplicatesDismissSerializer)
+        try:
+            people_screens.dismiss_duplicates(
+                self.organization,
+                actor=request.user,
+                cluster_id=data.get("cluster_id"),
+                person_ids=data.get("person_ids"),
+            )
+        except people_screens.PeopleScreenError as exc:
+            return _people_error(exc)
+        return Response({"detail": "Отмечено: разные люди"})
 
 
 class CoachView(ManageView):

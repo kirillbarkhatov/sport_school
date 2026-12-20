@@ -11,6 +11,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
+from organizations.permissions import is_privileged
 from tg_bot.handlers.auth import build_authenticated_keyboard
 from tg_bot.handlers.auth import start as start_command
 from tg_bot.handlers.onboarding import cancel_onboarding
@@ -475,6 +476,47 @@ def _parse_field_input(config: dict[str, str], raw_value: str) -> tuple[object |
     return value, None
 
 
+FAMILY_EDIT_MANAGER_ONLY = "Это поле меняет менеджер клуба. Напишите ему или предложите исправление в Кабинете."
+FAMILY_EDIT_SENT = "Отправили на проверку менеджеру. Изменение появится после подтверждения."
+
+
+def _representative_edit(user: User, person, attr: str, new_value) -> tuple[bool, str]:
+    """D29: правка представителя — по правилам Кабинета (BL-67). Свои телефон и e-mail — сразу, с журналом;
+    своё ФИО, ФИО и дата рождения своего ребёнка — заявка менеджеру; остальное — через менеджера."""
+    from cabinet import data_changes
+    from cabinet.access import athletes_for
+    from organizations.auth import person_for
+
+    organization = person.organization
+    own = person_for(user, organization)
+    if own is None:
+        return False, FAMILY_EDIT_MANAGER_ONLY
+    text = new_value.isoformat() if hasattr(new_value, "isoformat") else (new_value or "")
+    children = list(athletes_for(own))
+    try:
+        if person.pk == own.pk:
+            if attr in ("phone", "email"):
+                data_changes.update_contacts(
+                    own,
+                    actor=user,
+                    athlete_ids=[a.pk for a in children],
+                    organization=organization,
+                    **{attr: text},
+                )
+                return True, "Данные обновлены."
+            if attr in data_changes.SELF_FIELDS:
+                data_changes.propose(own, user=user, athlete=None, values={attr: text}, organization=organization)
+                return True, FAMILY_EDIT_SENT
+            return False, FAMILY_EDIT_MANAGER_ONLY
+        athlete = next((a for a in children if a.person_id == person.pk), None)
+        if athlete is not None and attr in data_changes.CHILD_FIELDS:
+            data_changes.propose(own, user=user, athlete=athlete, values={attr: text}, organization=organization)
+            return True, FAMILY_EDIT_SENT
+    except data_changes.DataChangeError as exc:
+        return False, str(exc)
+    return False, FAMILY_EDIT_MANAGER_ONLY
+
+
 async def _apply_family_edit(user: User, person_id: int, field_key: str, raw_value: str) -> tuple[bool, str]:
     config = PERSON_FIELD_CONFIG.get(field_key) or ATHLETE_FIELD_CONFIG.get(field_key)
     if not config:
@@ -507,6 +549,10 @@ async def _apply_family_edit(user: User, person_id: int, field_key: str, raw_val
 
     if current_value == new_value:
         return False, "Значение не изменилось."
+
+    staff = await sync_to_async(is_privileged, thread_sensitive=True)(user)
+    if not staff:
+        return await sync_to_async(_representative_edit, thread_sensitive=True)(user, person, attr, new_value)
 
     setattr(target, attr, new_value)
     await sync_to_async(target.save, thread_sensitive=True)(update_fields=[attr])

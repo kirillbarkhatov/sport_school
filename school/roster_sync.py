@@ -27,10 +27,12 @@ from django.db import transaction
 from django.db.models import Q
 
 from organizations.models import AuditLog
+from people import services as people_services
+from people.merge import contact_conflicts
 
 from . import clubs, merge, seasons
 from .club_import import normalize_name
-from .models import Athlete, ClubMembership, Group, Person
+from .models import Athlete, ClubMembership, Group
 
 FEMALE_PATRONYMIC = ("вна", "чна", "кызы")
 MALE_PATRONYMIC = ("вич", "ьич", "оглы")
@@ -243,6 +245,13 @@ def _sync(organization, roster, application, previous_season, result: SyncResult
         counts["found_cards"] += len(same_person)
         keep = merge.suggest_keep(same_person)
         for drop in [a for a in same_person if a.pk != keep.pk]:
+            conflicts = contact_conflicts(keep.person, drop.person)
+            if conflicts:  # BL-74: автоматически — только безопасные пары, остальное — в отчёт менеджеру
+                counts["merge_needs_review"] += 1
+                result.rows.append(
+                    {**line, "action": "дубль: разные контакты, объединить вручную", "cards": [keep.pk, drop.pk]}
+                )
+                continue
             report = merge.merge_athletes(keep, drop, actor=actor)
             counts["merged_pairs"] += 1
             result.rows.append({**line, "action": "объединены карточки", "keep": keep.pk, "drop": report.drop_id})
@@ -298,25 +307,26 @@ def _create(row: RosterRow, entry, club, result: SyncResult, actor) -> Athlete:
     gender = guess_gender(row.surname, row.middlename, entry.gender if entry else "")
     if not gender:
         counts["gender_unknown"] += 1
-    person = (
-        Person.objects.filter(
-            surname__iexact=row.surname, name__iexact=row.name, date_of_birth=row.date_of_birth, athlete__isnull=True
-        ).first()
+    # BL-70: поиск — через сервис people (ФИО с «ё» = «е» + дата рождения); без даты — новый человек
+    match = (
+        people_services.find_person(surname=row.surname, name=row.name, born=row.date_of_birth)
         if row.date_of_birth
         else None
     )
-    if person is None:
-        person = Person.objects.create(
+    if match is not None and match.kind == people_services.EXACT:
+        person = match.person
+        counts["person_reused"] += 1
+    else:
+        person = people_services.create_person(
+            source="roster_import",
+            actor=actor,
             surname=row.surname,
             name=row.name,
             middlename=row.middlename or None,
             date_of_birth=row.date_of_birth,
             gender=gender,
-            club=club,
         )
-    else:
-        counts["person_reused"] += 1
-    athlete = Athlete.objects.create(person=person, first_season="unknown", rank=_rank(entry.rank) if entry else "")
+    athlete = people_services.ensure_role(person, people_services.ATHLETE, rank=_rank(entry.rank) if entry else "")
     if entry and athlete.rank:
         counts["rank_set"] += 1
     clubs.open_period(athlete, club, source=ClubMembership.Source.IMPORT, confirmed=True, actor=actor)

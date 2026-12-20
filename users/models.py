@@ -79,16 +79,12 @@ class User(AbstractUser):
 
         from organizations.auth import person_for
         from organizations.scoping import scope_organization
+        from school.visibility import visible_family_ids
 
-        ids = set()
-        # R3: человек этой организации (Membership.person во второй организации, иначе User.person)
+        # R3: человек этой организации (Membership.person во второй организации, иначе User.person).
+        # BL-73: семьи, где он представитель (совершеннолетний — и свои), — как в Кабинете.
         person = person_for(self, scope_organization()) or (self.person if self.person_id else None)
-        if person is not None:
-            from school.models import FamilyMember
-
-            linked = FamilyMember.objects.filter(person_id=person.pk).values_list("family_id", flat=True)
-            ids.update(linked)
-        return list(ids)
+        return visible_family_ids(person)
 
     def display_name(self):
         return self.get_full_name() or self.email or str(self.pk)

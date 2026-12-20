@@ -12,6 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from access.services import audit
+from people import services as people_services
 from school import clubs, file_links, seasons
 from school import document_status as ds
 from school.document_ingest import DocumentIngestValidationError, ingest_single_document
@@ -24,7 +25,6 @@ from school.models import (
     DocumentAIAnalysis,
     DocumentType,
     Group,
-    Person,
 )
 
 from . import files
@@ -37,6 +37,14 @@ GENDERS = ("male", "female")
 
 class ActionError(ValueError):
     """Ошибка ввода: текст — для менеджера."""
+
+
+class DuplicateError(ActionError):
+    """BL-70: нашлись похожие люди — создать можно только явным «Это другой человек» (`force_new`)."""
+
+    def __init__(self, message: str, candidates: list[dict]):
+        super().__init__(message)
+        self.candidates = candidates
 
 
 def _actor_payload(athlete: Athlete, **extra) -> dict:
@@ -119,15 +127,34 @@ def create_athlete(data: dict, *, organization, actor) -> Athlete:
     for required in ("surname", "name", "gender"):
         if not values.get(required):
             raise ActionError("Укажите фамилию, имя и пол.")
-    person = Person.objects.create(
+    if not values.get("date_of_birth"):
+        raise ActionError("Укажите дату рождения — без неё не найти дубль и не связать с федерацией.")  # BL-71
+    # BL-70: через сервис people. Точный дубль (ФИО + дата) — тот же человек; похожие — решение менеджера.
+    result = people_services.find_or_create_person(
+        organization,
         surname=values["surname"],
         name=values["name"],
         middlename=values.get("middlename") or None,
-        date_of_birth=values.get("date_of_birth"),
+        born=values.get("date_of_birth"),
         gender=values["gender"],
+        source="manage_create_athlete",
+        actor=actor,
+        force_new=bool(data.get("force_new")),
+        force_reason="manager_confirmed_new",
     )
-    athlete = Athlete.objects.create(
-        person=person, rank=values.get("rank") or None, first_season=values.get("first_season") or "unknown"
+    if isinstance(result, people_services.PendingDecision):
+        raise DuplicateError(
+            "Похожий человек уже есть в базе. Откройте его карточку или подтвердите, что это другой человек.",
+            [c.as_dict() for c in result.candidates],
+        )
+    person = result
+    if hasattr(person, "athlete"):
+        raise ActionError(f"Такой спортсмен уже есть — карточка #{person.athlete.pk}.")
+    athlete = people_services.ensure_role(
+        person,
+        people_services.ATHLETE,
+        rank=values.get("rank") or None,
+        first_season=values.get("first_season") or "unknown",
     )
     if values.get("group_ids"):
         athlete.groups_athletes.set(values["group_ids"])
@@ -141,21 +168,25 @@ def create_athlete(data: dict, *, organization, actor) -> Athlete:
 
 
 def link_external(athlete: Athlete, external_id: int, *, organization, actor):
-    """Связь карточки со спортсменом федерации (BL-64, решение владельца 3); повтор не дублирует."""
+    """Связь карточки со спортсменом федерации (BL-64, решение владельца 3); повтор не дублирует, «Не он» снимается."""
+    from federations import linking
     from federations.models import ExternalAthlete
-    from school.models import AthleteExternalLink
 
     external = ExternalAthlete.objects.filter(pk=external_id).first()
     if external is None:
         raise ActionError("Спортсмен федерации не найден.")
-    link, created = AthleteExternalLink.objects.get_or_create(
-        athlete=athlete,
-        external_athlete=external,
-        defaults={"created_by": actor if getattr(actor, "pk", None) else None},
-    )
-    if created:
-        audit(organization, actor, "manage_external_link", "athlete", athlete.pk, external=external.pk)
-    return link
+    return linking.link(athlete, external, organization=organization, actor=actor)
+
+
+def reject_external(athlete: Athlete, external_id: int, *, organization, actor) -> bool:
+    """Снять связь или отклонить кандидата (BL-77): автосвязь эту пару больше не предложит."""
+    from federations import linking
+    from federations.models import ExternalAthlete
+
+    external = ExternalAthlete.objects.filter(pk=external_id).first()
+    if external is None:
+        raise ActionError("Спортсмен федерации не найден.")
+    return linking.reject(athlete, external, organization=organization, actor=actor)
 
 
 @transaction.atomic

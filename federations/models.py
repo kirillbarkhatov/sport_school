@@ -255,6 +255,12 @@ class ExternalAthlete(models.Model):
     gender = models.CharField("Пол", max_length=1, blank=True, choices=(("M", "М"), ("F", "Ж")))
     team = models.CharField("Команда", max_length=300, blank=True)
     region = models.CharField("Регион", max_length=100, blank=True)
+    is_inferred = models.BooleanField(
+        "Выведен из протокола",
+        default=False,
+        db_default=False,
+        help_text="Строки протокола без профиля: ключ inferred:<ФИО>:<год>; вливается в профиль из каталога (BL-76)",
+    )
     first_seen_at = models.DateTimeField("Впервые найден", auto_now_add=True)
     last_seen_at = models.DateTimeField("Последний раз найден", auto_now=True)
 

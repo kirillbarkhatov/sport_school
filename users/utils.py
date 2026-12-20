@@ -1,10 +1,8 @@
-from django.db import models
 from django.db.models import QuerySet
 
 from members.models import PersonMergeRedirect
 from organizations.permissions import authorize, is_privileged  # noqa: F401
 from school.models import Athlete, Class, Coach, FamilyMember, Group, Person
-from users.models import UserAthleteLink
 
 
 def get_person_queryset_for_user(user) -> QuerySet:
@@ -24,12 +22,21 @@ def get_person_queryset_for_user(user) -> QuerySet:
     return Person.objects.filter(id__in=unique_ids).exclude(id__in=redirected_sources)
 
 
+def _person_of(user):
+    from organizations.auth import person_for
+    from organizations.scoping import scope_organization
+
+    return person_for(user, scope_organization()) or (user.person if user.person_id else None)
+
+
 def get_athlete_queryset_for_user(user) -> QuerySet:
+    """BL-73: те же спортсмены, что в Кабинете, — дети семей, где пользователь представитель, и он сам (18+)."""
     if is_privileged(user):
         return Athlete.objects.all()
 
-    people = get_person_queryset_for_user(user).values_list("id", flat=True)
-    return Athlete.objects.filter(person_id__in=people)
+    from school.visibility import visible_athletes
+
+    return visible_athletes(_person_of(user))
 
 
 def get_group_queryset_for_user(user) -> QuerySet:
@@ -61,26 +68,8 @@ def get_coach_club_ids_for_user(user) -> set[int]:
     return {coach.person.club_id}
 
 
-def ensure_user_athlete_links(user, athletes: QuerySet, *, source: str = "family") -> None:
-    athlete_ids = list(athletes.values_list("id", flat=True))
-    if not athlete_ids:
-        return
-    existing_ids = set(
-        UserAthleteLink.objects.filter(
-            user=user,
-            athlete_id__in=athlete_ids,
-        ).values_list("athlete_id", flat=True)
-    )
-    to_create = [
-        UserAthleteLink(user=user, athlete_id=athlete_id, source=source)
-        for athlete_id in athlete_ids
-        if athlete_id not in existing_ids
-    ]
-    if to_create:
-        UserAthleteLink.objects.bulk_create(to_create, ignore_conflicts=True)
-
-
-def get_available_athlete_queryset_for_user(user, *, ensure_family_links: bool = False) -> QuerySet:
+def get_available_athlete_queryset_for_user(user) -> QuerySet:
+    """Спортсмены, доступные пользователю на сайте. Только чтение (D27, BL-73), неподтверждённый не видит никого."""
     if is_privileged(user):
         return Athlete.objects.all()
 
@@ -88,14 +77,7 @@ def get_available_athlete_queryset_for_user(user, *, ensure_family_links: bool =
     if coach_club_ids:
         return Athlete.objects.filter(person__club_id__in=coach_club_ids)
 
-    linked_qs = get_user_linked_athlete_queryset(user)
-    if user.is_approved:
-        family_qs = get_athlete_queryset_for_user(user)
-        if ensure_family_links:
-            ensure_user_athlete_links(user, family_qs, source="family")
-        return Athlete.objects.filter(
-            models.Q(pk__in=family_qs.values_list("id", flat=True))
-            | models.Q(pk__in=linked_qs.values_list("id", flat=True))
-        ).distinct()
-
-    return linked_qs
+    if not user.is_approved:
+        return Athlete.objects.none()
+    # BL-73: связи UserAthleteLink больше не читаются — видимость считается одной функцией
+    return get_athlete_queryset_for_user(user)
