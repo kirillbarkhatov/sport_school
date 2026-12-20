@@ -42,6 +42,16 @@ export type AccessFamily = Schemas["AccessFamily"];
 export type Invitation = Schemas["Invitation"];
 export type CoachOverview = Schemas["CoachOverview"];
 export type AttendanceStatus = Schemas["Attendee"]["status"];
+// BL-77, BL-79: люди и федерации
+export type ExternalCandidate = Schemas["ExternalCandidate"];
+export type ClubSettings = Schemas["ClubSettings"];
+export type ReadyRow = Schemas["ReadyRow"];
+export type ReadyInvitation = Schemas["ReadyInvitation"];
+export type Visibility = Schemas["Visibility"];
+export type Hint = Schemas["Hint"];
+export type FederationCandidateRow = Schemas["FederationCandidateRow"];
+export type Duplicates = Schemas["Duplicates"];
+export type PeopleMergeResult = Schemas["PeopleMergeResult"];
 
 export const MANAGE_API = "/api/manage/v1";
 
@@ -290,6 +300,75 @@ export class ManageApi {
 
   exportCompetitions() {
     return this.request<ExportCompetition[]>("GET", "/exports/competitions/");
+  }
+
+  // --- BL-77: федерации в карточке ---
+  externalCandidates(athleteId: number) {
+    return this.request<{ candidates: ExternalCandidate[] }>("GET", `/athletes/${athleteId}/external-candidates/`);
+  }
+
+  linkExternal(athleteId: number, externalAthleteId: number) {
+    return this.request<AthleteCard>("POST", `/athletes/${athleteId}/external-links/`, {
+      external_athlete_id: externalAthleteId,
+    });
+  }
+
+  rejectExternal(athleteId: number, externalAthleteId: number) {
+    return this.request<AthleteCard>("POST", `/athletes/${athleteId}/external-links/${externalAthleteId}/reject/`, {});
+  }
+
+  clubSettings() {
+    return this.request<ClubSettings>("GET", "/club/");
+  }
+
+  updateClubSettings(protocolNames: string[]) {
+    return this.request<ClubSettings>("PATCH", "/club/", { protocol_names: protocolNames });
+  }
+
+  // --- BL-79: люди ---
+  athleteVisibility(athleteId: number) {
+    return this.request<Visibility>("GET", `/athletes/${athleteId}/visibility/`);
+  }
+
+  ready() {
+    return this.request<ReadyRow[]>("GET", "/people/ready/");
+  }
+
+  inviteReady(personId: number) {
+    return this.request<ReadyInvitation>("POST", `/people/ready/${personId}/invite/`, {});
+  }
+
+  hints() {
+    return this.request<{ hints: Hint[] }>("GET", "/people/hints/");
+  }
+
+  hintAction(action: "accept" | "dismiss", hint: Pick<Hint, "kind" | "ref" | "person_id">) {
+    return this.request<{ detail: string }>("POST", `/people/hints/${action}/`, {
+      kind: hint.kind,
+      ref: hint.ref,
+      person_id: hint.person_id,
+    });
+  }
+
+  federationCandidates() {
+    return this.request<{ rows: FederationCandidateRow[] }>("GET", "/people/federation/");
+  }
+
+  duplicates() {
+    return this.request<Duplicates>("GET", "/people/duplicates/");
+  }
+
+  mergePeople(keepPersonId: number, dropPersonId: number, dryRun: boolean, clusterId?: number) {
+    return this.request<PeopleMergeResult>("POST", "/people/duplicates/merge/", {
+      keep_person_id: keepPersonId,
+      drop_person_id: dropPersonId,
+      dry_run: dryRun,
+      cluster_id: clusterId ?? null,
+    });
+  }
+
+  dismissDuplicates(data: { cluster_id?: number; person_ids?: number[] }) {
+    return this.request<{ detail: string }>("POST", "/people/duplicates/dismiss/", data);
   }
 }
 

@@ -275,6 +275,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/athletes/{athlete_id}/visibility/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        get: operations["athlete_visibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/athletes/search/": {
         parameters: {
             query?: never;
@@ -608,6 +625,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/v1/people/duplicates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["people_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/duplicates/dismiss/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["people_duplicates_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/duplicates/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["people_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/federation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["federation_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/hints/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["people_hints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/hints/{action}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["people_hint_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/ready/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["people_ready"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/v1/people/ready/{person_id}/invite/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Запись — только в текущем сезоне; прошлые сезоны на клиенте — только просмотр. */
+        post: operations["people_ready_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage/v1/periods/{period_id}/": {
         parameters: {
             query?: never;
@@ -779,6 +928,13 @@ export interface components {
             label: string;
             count: number;
         };
+        /**
+         * @description * `invite` - invite
+         *     * `give_access` - give_access
+         *     * `via_other` - via_other
+         * @enum {string}
+         */
+        ActionsEnum: "invite" | "give_access" | "via_other";
         AthleteCard: {
             id: number;
             surname: string;
@@ -881,6 +1037,10 @@ export interface components {
             athlete_id: number;
             name: string;
             status: components["schemas"]["AttendanceStatusEnum"];
+        };
+        ChildRef: {
+            id: number;
+            name: string;
         };
         /** @description Настройки клуба для сопоставления с федерациями (BL-77). */
         ClubSettings: {
@@ -1037,9 +1197,31 @@ export interface components {
         Done: {
             detail: string;
         };
+        DuplicateCluster: {
+            id: number;
+            confidence: number;
+            reason: string;
+            people: components["schemas"]["DuplicatePerson"][];
+        };
         DuplicateError: {
             detail: string;
             candidates: components["schemas"]["PersonCandidate"][];
+        };
+        DuplicatePerson: {
+            person_id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            athlete_id: number | null;
+            suggested: boolean;
+        };
+        Duplicates: {
+            clusters: components["schemas"]["DuplicateCluster"][];
+            namesakes: components["schemas"]["NamesakeGroup"][];
+        };
+        DuplicatesDismissRequest: {
+            cluster_id?: number | null;
+            person_ids?: number[];
         };
         Error: {
             detail: string;
@@ -1091,6 +1273,16 @@ export interface components {
             roster_transfer: boolean;
             /** @description Удаление файлов включает владелец */
             file_delete: boolean;
+        };
+        FederationCandidateRow: {
+            athlete_id: number;
+            name: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            candidates: components["schemas"]["ExternalCandidate"][];
+        };
+        FederationCandidates: {
+            rows: components["schemas"]["FederationCandidateRow"][];
         };
         FileBindRequest: {
             athlete_id: number;
@@ -1193,6 +1385,32 @@ export interface components {
             id: number;
             name: string;
         };
+        Hint: {
+            kind: components["schemas"]["HintKindEnum"];
+            ref: string;
+            person_id: number;
+            athlete_id?: number;
+            person: string;
+            title: string;
+            detail: string;
+            can_accept: boolean;
+        };
+        HintActionRequest: {
+            kind: string;
+            ref: string;
+            person_id: number;
+        };
+        /**
+         * @description * `telegram` - telegram
+         *     * `fed_year` - fed_year
+         *     * `fed_rank` - fed_rank
+         *     * `fed_team` - fed_team
+         * @enum {string}
+         */
+        HintKindEnum: "telegram" | "fed_year" | "fed_rank" | "fed_team";
+        Hints: {
+            hints: components["schemas"]["Hint"][];
+        };
         Invitation: {
             person: string;
             /** @description Показывается один раз: в базе только хеш */
@@ -1210,12 +1428,15 @@ export interface components {
             actor: string;
         };
         /**
-         * @description * `id` - id
-         *     * `username` - username
-         *     * `invalid` - invalid
+         * @description * `contact` - contact
+         *     * `account` - account
+         *     * `access` - access
+         *     * `consent` - consent
+         *     * `period` - period
+         *     * `sees` - sees
          * @enum {string}
          */
-        KindEnum: "id" | "username" | "invalid";
+        KeyEnum: "contact" | "account" | "access" | "consent" | "period" | "sees";
         LeaveResult: {
             card: components["schemas"]["AthleteCard"];
             period_id: number;
@@ -1260,6 +1481,10 @@ export interface components {
                 [key: string]: number;
             };
             dry_run: boolean;
+        };
+        NamesakeGroup: {
+            key: string;
+            people: components["schemas"]["DuplicatePerson"][];
         };
         Option: {
             value: string;
@@ -1315,6 +1540,24 @@ export interface components {
             /** Format: date */
             date_to?: string | null;
             note?: string;
+        };
+        PeopleMergeRequest: {
+            keep_person_id: number;
+            drop_person_id: number;
+            /** @default true */
+            dry_run: boolean;
+            cluster_id?: number | null;
+        };
+        PeopleMergeResult: {
+            keep: number;
+            drop: number;
+            moved: {
+                [key: string]: number;
+            };
+            dropped: {
+                [key: string]: number;
+            };
+            dry_run: boolean;
         };
         Period: {
             id: number;
@@ -1377,6 +1620,30 @@ export interface components {
              * @description Обрезанный на клиенте кадр, JPG или PNG
              */
             photo: string;
+        };
+        ReadyInvitation: {
+            person: string;
+            /** @description Показывается один раз: в базе только хеш */
+            link: string;
+            /** @description QR ссылки, data: URI картинки */
+            qr: string;
+            /** Format: date-time */
+            expires: string;
+            /** @description Ссылка wa.me с номером представителя и текстом приглашения; пусто — нет телефона */
+            whatsapp: string;
+        };
+        ReadyRow: {
+            person_id: number;
+            name: string;
+            relation: string;
+            family_id: number;
+            children: components["schemas"]["ChildRef"][];
+            has_telegram_id: boolean;
+            has_phone: boolean;
+            /** @description Есть в чате WhatsApp клуба с тем же телефоном */
+            in_whatsapp: boolean;
+            status: string;
+            status_label: string;
         };
         Ref: {
             id: number;
@@ -1519,10 +1786,17 @@ export interface components {
             has_account: boolean;
         };
         TelegramResolve: {
-            kind: components["schemas"]["KindEnum"];
+            kind: components["schemas"]["TelegramResolveKindEnum"];
             tg_id: number | null;
             candidates: components["schemas"]["TelegramCandidate"][];
         };
+        /**
+         * @description * `id` - id
+         *     * `username` - username
+         *     * `invalid` - invalid
+         * @enum {string}
+         */
+        TelegramResolveKindEnum: "id" | "username" | "invalid";
         Transfer: {
             /** @description 1 сентября – 31 октября */
             open: boolean;
@@ -1541,6 +1815,25 @@ export interface components {
         UnboundList: {
             total: number;
             items: components["schemas"]["UnboundFile"][];
+        };
+        Visibility: {
+            athlete_id: number;
+            is_member: boolean;
+            representatives: components["schemas"]["VisibilityRepresentative"][];
+        };
+        VisibilityRepresentative: {
+            person_id: number;
+            name: string;
+            relation: string;
+            steps: components["schemas"]["VisibilityStep"][];
+            reason: string;
+            actions: components["schemas"]["ActionsEnum"][];
+        };
+        VisibilityStep: {
+            key: components["schemas"]["KeyEnum"];
+            label: string;
+            ok: boolean;
+            detail: string;
         };
     };
     responses: never;
@@ -2116,6 +2409,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    athlete_visibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                athlete_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visibility"];
                 };
             };
         };
@@ -2716,6 +3030,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Options"];
+                };
+            };
+        };
+    };
+    people_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Duplicates"];
+                };
+            };
+        };
+    };
+    people_duplicates_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DuplicatesDismissRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DuplicatesDismissRequest"];
+                "multipart/form-data": components["schemas"]["DuplicatesDismissRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    people_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeopleMergeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PeopleMergeRequest"];
+                "multipart/form-data": components["schemas"]["PeopleMergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleMergeResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    federation_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationCandidates"];
+                };
+            };
+        };
+    };
+    people_hints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hints"];
+                };
+            };
+        };
+    };
+    people_hint_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HintActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["HintActionRequest"];
+                "multipart/form-data": components["schemas"]["HintActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    people_ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyRow"][];
+                };
+            };
+        };
+    };
+    people_ready_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyInvitation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

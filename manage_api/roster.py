@@ -43,6 +43,8 @@ ACTION_LABELS = {
     "manage_external_unlink": "Связь со спортсменом федерации снята",
     "manage_external_reject": "Кандидат федерации отклонён",
     "manage_club_protocol_names": "Изменено «Название в протоколах»",
+    "hint_accepted": "Подсказка принята",
+    "hint_dismissed": "Подсказка скрыта",
     "manage_document_open": "Открыт файл документа",
     "manage_photo_upload": "Загружено фото",
     "manage_athlete_leave": "Отмечен уход из клуба",

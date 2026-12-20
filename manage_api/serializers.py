@@ -704,3 +704,129 @@ class CoachOverviewSerializer(serializers.Serializer):
 class AttendanceSerializer(serializers.Serializer):
     athlete_id = serializers.IntegerField()
     status = serializers.ChoiceField(choices=ATTENDANCE_STATUSES)
+
+
+# --- BL-79: люди — готовы к Кабинету, почему не видит, подсказки, кандидаты федерации, дубли ------------------------
+
+
+class ChildRefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ReadyRowSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    name = serializers.CharField()
+    relation = serializers.CharField()
+    family_id = serializers.IntegerField()
+    children = ChildRefSerializer(many=True)
+    has_telegram_id = serializers.BooleanField()
+    has_phone = serializers.BooleanField()
+    in_whatsapp = serializers.BooleanField(help_text="Есть в чате WhatsApp клуба с тем же телефоном")
+    status = serializers.CharField()
+    status_label = serializers.CharField()
+
+
+class ReadyInvitationSerializer(InvitationSerializer):
+    whatsapp = serializers.CharField(
+        help_text="Ссылка wa.me с номером представителя и текстом приглашения; пусто — нет телефона"
+    )
+
+
+class VisibilityStepSerializer(serializers.Serializer):
+    key = serializers.ChoiceField(choices=["contact", "account", "access", "consent", "period", "sees"])
+    label = serializers.CharField()
+    ok = serializers.BooleanField()
+    detail = serializers.CharField()
+
+
+class VisibilityRepresentativeSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    name = serializers.CharField()
+    relation = serializers.CharField()
+    steps = VisibilityStepSerializer(many=True)
+    reason = serializers.CharField()
+    actions = serializers.ListField(child=serializers.ChoiceField(choices=["invite", "give_access", "via_other"]))
+
+
+class VisibilitySerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    is_member = serializers.BooleanField()
+    representatives = VisibilityRepresentativeSerializer(many=True)
+
+
+class HintSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["telegram", "fed_year", "fed_rank", "fed_team"])
+    ref = serializers.CharField()
+    person_id = serializers.IntegerField()
+    athlete_id = serializers.IntegerField(required=False)
+    person = serializers.CharField()
+    title = serializers.CharField()
+    detail = serializers.CharField()
+    can_accept = serializers.BooleanField()
+
+
+class HintsSerializer(serializers.Serializer):
+    hints = HintSerializer(many=True)
+
+
+class HintActionSerializer(serializers.Serializer):
+    kind = serializers.CharField()
+    ref = serializers.CharField()
+    person_id = serializers.IntegerField()
+
+
+class FederationCandidateRowSerializer(serializers.Serializer):
+    athlete_id = serializers.IntegerField()
+    name = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    candidates = ExternalCandidateSerializer(many=True)
+
+
+class FederationCandidatesSerializer(serializers.Serializer):
+    rows = FederationCandidateRowSerializer(many=True)
+
+
+class DuplicatePersonSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    name = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    athlete_id = serializers.IntegerField(allow_null=True)
+    suggested = serializers.BooleanField()
+
+
+class DuplicateClusterSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    confidence = serializers.IntegerField()
+    reason = serializers.CharField()
+    people = DuplicatePersonSerializer(many=True)
+
+
+class NamesakeGroupSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    people = DuplicatePersonSerializer(many=True)
+
+
+class DuplicatesSerializer(serializers.Serializer):
+    clusters = DuplicateClusterSerializer(many=True)
+    namesakes = NamesakeGroupSerializer(many=True)
+
+
+class PeopleMergeSerializer(serializers.Serializer):
+    keep_person_id = serializers.IntegerField()
+    drop_person_id = serializers.IntegerField()
+    dry_run = serializers.BooleanField(default=True)
+    cluster_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class PeopleMergeResultSerializer(serializers.Serializer):
+    keep = serializers.IntegerField()
+    drop = serializers.IntegerField()
+    moved = serializers.DictField(child=serializers.IntegerField())
+    dropped = serializers.DictField(child=serializers.IntegerField())
+    dry_run = serializers.BooleanField()
+
+
+class DuplicatesDismissSerializer(serializers.Serializer):
+    cluster_id = serializers.IntegerField(required=False, allow_null=True)
+    person_ids = serializers.ListField(child=serializers.IntegerField(), required=False)

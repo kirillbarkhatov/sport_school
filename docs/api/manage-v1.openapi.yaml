@@ -597,6 +597,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/manage/v1/athletes/{athlete_id}/visibility/:
+    get:
+      operationId: athlete_visibility
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: athlete_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - athletes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Visibility'
+          description: ''
   /api/manage/v1/athletes/search/:
     get:
       operationId: search_athletes
@@ -1175,6 +1197,199 @@ paths:
               schema:
                 $ref: '#/components/schemas/Options'
           description: ''
+  /api/manage/v1/people/duplicates/:
+    get:
+      operationId: people_duplicates
+      tags:
+      - people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duplicates'
+          description: ''
+  /api/manage/v1/people/duplicates/dismiss/:
+    post:
+      operationId: people_duplicates_dismiss
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      tags:
+      - people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuplicatesDismissRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DuplicatesDismissRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DuplicatesDismissRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/people/duplicates/merge/:
+    post:
+      operationId: people_merge
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      tags:
+      - people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeopleMergeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PeopleMergeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PeopleMergeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleMergeResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/people/federation/:
+    get:
+      operationId: federation_candidates
+      tags:
+      - people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederationCandidates'
+          description: ''
+  /api/manage/v1/people/hints/:
+    get:
+      operationId: people_hints
+      tags:
+      - people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hints'
+          description: ''
+  /api/manage/v1/people/hints/{action}/:
+    post:
+      operationId: people_hint_action
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: action
+        schema:
+          type: string
+        required: true
+      tags:
+      - people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HintActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HintActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HintActionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Done'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/manage/v1/people/ready/:
+    get:
+      operationId: people_ready
+      tags:
+      - people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReadyRow'
+          description: ''
+  /api/manage/v1/people/ready/{person_id}/invite/:
+    post:
+      operationId: people_ready_invite
+      description: Запись — только в текущем сезоне; прошлые сезоны на клиенте — только
+        просмотр.
+      parameters:
+      - in: path
+        name: person_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - people
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyInvitation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/manage/v1/periods/{period_id}/:
     patch:
       operationId: update_period
@@ -1587,6 +1802,17 @@ components:
       - count
       - label
       - value
+    ActionsEnum:
+      enum:
+      - invite
+      - give_access
+      - via_other
+      type: string
+      description: '* `invite` - invite
+
+        * `give_access` - give_access
+
+        * `via_other` - via_other'
     AthleteCard:
       type: object
       properties:
@@ -1875,6 +2101,16 @@ components:
       - athlete_id
       - name
       - status
+    ChildRef:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     ClubSettings:
       type: object
       description: Настройки клуба для сопоставления с федерациями (BL-77).
@@ -2271,6 +2507,24 @@ components:
           type: string
       required:
       - detail
+    DuplicateCluster:
+      type: object
+      properties:
+        id:
+          type: integer
+        confidence:
+          type: integer
+        reason:
+          type: string
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicatePerson'
+      required:
+      - confidence
+      - id
+      - people
+      - reason
     DuplicateError:
       type: object
       properties:
@@ -2283,6 +2537,55 @@ components:
       required:
       - candidates
       - detail
+    DuplicatePerson:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        name:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        athlete_id:
+          type:
+          - integer
+          - 'null'
+        suggested:
+          type: boolean
+      required:
+      - athlete_id
+      - date_of_birth
+      - name
+      - person_id
+      - suggested
+    Duplicates:
+      type: object
+      properties:
+        clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicateCluster'
+        namesakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NamesakeGroup'
+      required:
+      - clusters
+      - namesakes
+    DuplicatesDismissRequest:
+      type: object
+      properties:
+        cluster_id:
+          type:
+          - integer
+          - 'null'
+        person_ids:
+          type: array
+          items:
+            type: integer
     Error:
       type: object
       properties:
@@ -2417,6 +2720,36 @@ components:
       - file_delete
       - legacy_site
       - roster_transfer
+    FederationCandidateRow:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        name:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalCandidate'
+      required:
+      - athlete_id
+      - candidates
+      - date_of_birth
+      - name
+    FederationCandidates:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederationCandidateRow'
+      required:
+      - rows
     FileBindRequest:
       type: object
       properties:
@@ -2669,6 +3002,71 @@ components:
       required:
       - id
       - name
+    Hint:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/HintKindEnum'
+        ref:
+          type: string
+        person_id:
+          type: integer
+        athlete_id:
+          type: integer
+        person:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        can_accept:
+          type: boolean
+      required:
+      - can_accept
+      - detail
+      - kind
+      - person
+      - person_id
+      - ref
+      - title
+    HintActionRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          minLength: 1
+        ref:
+          type: string
+          minLength: 1
+        person_id:
+          type: integer
+      required:
+      - kind
+      - person_id
+      - ref
+    HintKindEnum:
+      enum:
+      - telegram
+      - fed_year
+      - fed_rank
+      - fed_team
+      type: string
+      description: '* `telegram` - telegram
+
+        * `fed_year` - fed_year
+
+        * `fed_rank` - fed_rank
+
+        * `fed_team` - fed_team'
+    Hints:
+      type: object
+      properties:
+        hints:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hint'
+      required:
+      - hints
     Invitation:
       type: object
       properties:
@@ -2705,17 +3103,26 @@ components:
       - actor
       - at
       - text
-    KindEnum:
+    KeyEnum:
       enum:
-      - id
-      - username
-      - invalid
+      - contact
+      - account
+      - access
+      - consent
+      - period
+      - sees
       type: string
-      description: '* `id` - id
+      description: '* `contact` - contact
 
-        * `username` - username
+        * `account` - account
 
-        * `invalid` - invalid'
+        * `access` - access
+
+        * `consent` - consent
+
+        * `period` - period
+
+        * `sees` - sees'
     LeaveResult:
       type: object
       properties:
@@ -2830,6 +3237,18 @@ components:
       - dry_run
       - keep
       - moved
+    NamesakeGroup:
+      type: object
+      properties:
+        key:
+          type: string
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicatePerson'
+      required:
+      - key
+      - people
     Option:
       type: object
       properties:
@@ -2984,6 +3403,46 @@ components:
         note:
           type: string
           maxLength: 500
+    PeopleMergeRequest:
+      type: object
+      properties:
+        keep_person_id:
+          type: integer
+        drop_person_id:
+          type: integer
+        dry_run:
+          type: boolean
+          default: true
+        cluster_id:
+          type:
+          - integer
+          - 'null'
+      required:
+      - drop_person_id
+      - keep_person_id
+    PeopleMergeResult:
+      type: object
+      properties:
+        keep:
+          type: integer
+        drop:
+          type: integer
+        moved:
+          type: object
+          additionalProperties:
+            type: integer
+        dropped:
+          type: object
+          additionalProperties:
+            type: integer
+        dry_run:
+          type: boolean
+      required:
+      - drop
+      - dropped
+      - dry_run
+      - keep
+      - moved
     Period:
       type: object
       properties:
@@ -3143,6 +3602,67 @@ components:
           description: Обрезанный на клиенте кадр, JPG или PNG
       required:
       - photo
+    ReadyInvitation:
+      type: object
+      properties:
+        person:
+          type: string
+        link:
+          type: string
+          description: 'Показывается один раз: в базе только хеш'
+        qr:
+          type: string
+          description: 'QR ссылки, data: URI картинки'
+        expires:
+          type: string
+          format: date-time
+        whatsapp:
+          type: string
+          description: Ссылка wa.me с номером представителя и текстом приглашения;
+            пусто — нет телефона
+      required:
+      - expires
+      - link
+      - person
+      - qr
+      - whatsapp
+    ReadyRow:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        name:
+          type: string
+        relation:
+          type: string
+        family_id:
+          type: integer
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildRef'
+        has_telegram_id:
+          type: boolean
+        has_phone:
+          type: boolean
+        in_whatsapp:
+          type: boolean
+          description: Есть в чате WhatsApp клуба с тем же телефоном
+        status:
+          type: string
+        status_label:
+          type: string
+      required:
+      - children
+      - family_id
+      - has_phone
+      - has_telegram_id
+      - in_whatsapp
+      - name
+      - person_id
+      - relation
+      - status
+      - status_label
     Ref:
       type: object
       properties:
@@ -3499,7 +4019,7 @@ components:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/TelegramResolveKindEnum'
         tg_id:
           type:
           - integer
@@ -3512,6 +4032,17 @@ components:
       - candidates
       - kind
       - tg_id
+    TelegramResolveKindEnum:
+      enum:
+      - id
+      - username
+      - invalid
+      type: string
+      description: '* `id` - id
+
+        * `username` - username
+
+        * `invalid` - invalid'
     Transfer:
       type: object
       properties:
@@ -3565,6 +4096,63 @@ components:
       required:
       - items
       - total
+    Visibility:
+      type: object
+      properties:
+        athlete_id:
+          type: integer
+        is_member:
+          type: boolean
+        representatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisibilityRepresentative'
+      required:
+      - athlete_id
+      - is_member
+      - representatives
+    VisibilityRepresentative:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        name:
+          type: string
+        relation:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisibilityStep'
+        reason:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionsEnum'
+      required:
+      - actions
+      - name
+      - person_id
+      - reason
+      - relation
+      - steps
+    VisibilityStep:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/KeyEnum'
+        label:
+          type: string
+        ok:
+          type: boolean
+        detail:
+          type: string
+      required:
+      - detail
+      - key
+      - label
+      - ok
   securitySchemes:
     cookieAuth:
       type: apiKey
