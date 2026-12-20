@@ -113,6 +113,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuplicateError'
+          description: ''
   /api/manage/v1/athletes/{athlete_id}/:
     get:
       operationId: athlete
@@ -1681,6 +1687,10 @@ components:
           - integer
           - 'null'
           description: Спортсмен федерации — связь сохраняется при создании (BL-64)
+        force_new:
+          type: boolean
+          description: Менеджер подтвердил, что это другой человек, хотя нашлись похожие
+            (BL-70)
     Attendance:
       type: object
       properties:
@@ -2103,6 +2113,18 @@ components:
         detail:
           type: string
       required:
+      - detail
+    DuplicateError:
+      type: object
+      properties:
+        detail:
+          type: string
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonCandidate'
+      required:
+      - candidates
       - detail
     Error:
       type: object
@@ -2685,6 +2707,10 @@ components:
           - integer
           - 'null'
           description: Спортсмен федерации — связь сохраняется при создании (BL-64)
+        force_new:
+          type: boolean
+          description: Менеджер подтвердил, что это другой человек, хотя нашлись похожие
+            (BL-70)
     PatchedDocumentUpdateRequest:
       type: object
       properties:
@@ -2847,6 +2873,39 @@ components:
         note:
           type: string
           maxLength: 500
+    PersonCandidate:
+      type: object
+      properties:
+        person_id:
+          type: integer
+        surname:
+          type: string
+        name:
+          type: string
+        middlename:
+          type: string
+        date_of_birth:
+          type:
+          - string
+          - 'null'
+          format: date
+        is_athlete:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: string
+        score:
+          type: integer
+      required:
+      - date_of_birth
+      - is_athlete
+      - middlename
+      - name
+      - person_id
+      - reasons
+      - score
+      - surname
     PhotoUploadRequest:
       type: object
       properties:

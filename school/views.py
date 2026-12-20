@@ -11,7 +11,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1757,20 +1757,15 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
     club = data["club"]
     rank = data["rank"]
 
-    person_qs = Person.objects.filter(
-        surname__iexact=surname,
-        name__iexact=name,
-        date_of_birth=dob,
-        gender=gender,
-    )
-    if middlename:
-        person_qs = person_qs.filter(middlename__iexact=middlename)
-    else:
-        person_qs = person_qs.filter(Q(middlename__isnull=True) | Q(middlename=""))
+    from people import services as people_services
 
-    person = person_qs.first()
+    # BL-70: через сервис people (только сотрудник, D27) — точный дубль (ФИО + дата) даёт того же человека
+    match = people_services.find_person(surname=surname, name=name, middlename=middlename or None, born=dob)
+    person = match.person if match.kind == people_services.EXACT else None
     if not person:
-        person = Person.objects.create(
+        person = people_services.create_person(
+            source="competition_form",
+            reason="staff_create" if match.kind == people_services.CANDIDATES else "",
             surname=surname,
             name=name,
             middlename=middlename or None,
@@ -1791,11 +1786,7 @@ def _get_or_create_athlete_from_form(form: CompetitionApplyAthleteForm) -> Athle
 
     athlete = Athlete.objects.filter(person=person).first()
     if not athlete:
-        athlete = Athlete.objects.create(
-            person=person,
-            first_season="unknown",
-            rank=rank,
-        )
+        athlete = people_services.ensure_role(person, people_services.ATHLETE, rank=rank)
     elif rank and athlete.rank != rank:
         athlete.rank = rank
         athlete.save(update_fields=["rank"])

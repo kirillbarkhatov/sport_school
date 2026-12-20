@@ -10,6 +10,22 @@ class ErrorSerializer(serializers.Serializer):
     detail = serializers.CharField()
 
 
+class PersonCandidateSerializer(serializers.Serializer):
+    person_id = serializers.IntegerField()
+    surname = serializers.CharField()
+    name = serializers.CharField()
+    middlename = serializers.CharField()
+    date_of_birth = serializers.DateField(allow_null=True)
+    is_athlete = serializers.BooleanField()
+    reasons = serializers.ListField(child=serializers.CharField())
+    score = serializers.IntegerField()
+
+
+class DuplicateErrorSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    candidates = PersonCandidateSerializer(many=True)
+
+
 class SeasonSerializer(serializers.Serializer):
     value = serializers.CharField(help_text="2026-2027")
     label = serializers.CharField(help_text="2026/27")
@@ -297,6 +313,9 @@ class AthleteWriteSerializer(serializers.Serializer):
     group_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
     external_athlete_id = serializers.IntegerField(
         required=False, allow_null=True, help_text="Спортсмен федерации — связь сохраняется при создании (BL-64)"
+    )
+    force_new = serializers.BooleanField(
+        required=False, help_text="Менеджер подтвердил, что это другой человек, хотя нашлись похожие (BL-70)"
     )
 
 

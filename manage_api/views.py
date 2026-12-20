@@ -275,12 +275,14 @@ class AthleteCreateView(WriteView):
     @extend_schema(
         operation_id="create_athlete",
         request=s.AthleteWriteSerializer,
-        responses={201: s.AthleteCardSerializer, 400: s.ErrorSerializer},
+        responses={201: s.AthleteCardSerializer, 400: s.ErrorSerializer, 409: s.DuplicateErrorSerializer},
     )
     def post(self, request):
         data = self.input(s.AthleteWriteSerializer)
         try:
             athlete = actions.create_athlete(data, organization=self.organization, actor=request.user)
+        except actions.DuplicateError as exc:
+            return Response({"detail": str(exc), "candidates": exc.candidates}, status=409)
         except actions.ActionError as exc:
             return _bad(exc)
         return Response(self.card(athlete), status=201)

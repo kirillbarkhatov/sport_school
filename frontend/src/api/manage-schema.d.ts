@@ -790,6 +790,8 @@ export interface components {
             group_ids?: number[];
             /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
             external_athlete_id?: number | null;
+            /** @description Менеджер подтвердил, что это другой человек, хотя нашлись похожие (BL-70) */
+            force_new?: boolean;
         };
         Attendance: {
             athlete_id: number;
@@ -959,6 +961,10 @@ export interface components {
         };
         Done: {
             detail: string;
+        };
+        DuplicateError: {
+            detail: string;
+            candidates: components["schemas"]["PersonCandidate"][];
         };
         Error: {
             detail: string;
@@ -1187,6 +1193,8 @@ export interface components {
             group_ids?: number[];
             /** @description Спортсмен федерации — связь сохраняется при создании (BL-64) */
             external_athlete_id?: number | null;
+            /** @description Менеджер подтвердил, что это другой человек, хотя нашлись похожие (BL-70) */
+            force_new?: boolean;
         };
         PatchedDocumentUpdateRequest: {
             /** Format: date */
@@ -1250,6 +1258,17 @@ export interface components {
             /** Format: date */
             date_to?: string | null;
             note?: string;
+        };
+        PersonCandidate: {
+            person_id: number;
+            surname: string;
+            name: string;
+            middlename: string;
+            /** Format: date */
+            date_of_birth: string | null;
+            is_athlete: boolean;
+            reasons: string[];
+            score: number;
         };
         PhotoUploadRequest: {
             /**
@@ -1533,6 +1552,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateError"];
                 };
             };
         };

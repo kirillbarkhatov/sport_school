@@ -12,6 +12,7 @@ export type DocCell = Schemas["DocCell"];
 export type AthleteCard = Schemas["AthleteCard"];
 export type Options = Schemas["Options"];
 export type SimilarAthlete = Schemas["SimilarAthlete"];
+export type PersonCandidate = Schemas["PersonCandidate"];
 export type AthleteSearch = Schemas["AthleteSearch"];
 export type FoundFederation = Schemas["FoundFederation"];
 export type AthleteWrite = Schemas["AthleteWriteRequest"];
@@ -46,10 +47,13 @@ export const MANAGE_API = "/api/manage/v1";
 
 export class ManageApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Тело ответа с ошибкой: например, кандидаты при 409 «похожий человек уже есть» (BL-70). */
+  readonly body: Record<string, unknown>;
+  constructor(status: number, message: string, body: Record<string, unknown> = {}) {
     super(message);
     this.name = "ManageApiError";
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -88,7 +92,11 @@ export class ManageApi {
     }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      throw new ManageApiError(response.status, (data as { detail?: string }).detail || "Не удалось выполнить запрос");
+      throw new ManageApiError(
+        response.status,
+        (data as { detail?: string }).detail || "Не удалось выполнить запрос",
+        data as Record<string, unknown>,
+      );
     }
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
