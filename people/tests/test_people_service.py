@@ -72,7 +72,8 @@ def test_redirected_people_do_not_take_part(org):
 
 
 def test_external_person_is_only_candidate(org):
-    p = _person(is_external=True)
+    p = _person()
+    Person.all_objects.filter(pk=p.pk).update(is_external=True)  # прежние «внешние» (BL-78): сервис их не создаёт
     match = people.find_person(org, surname="Елкин", name="Артем", born=BORN)
     assert match.kind == people.CANDIDATES and match.candidates[0].person == p
 

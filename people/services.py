@@ -191,6 +191,9 @@ def create_person(organization=None, *, source: str, actor=None, reason: str = "
     """Единственное место, где создаётся `Person`. Источник и автор — в журнал (без персональных данных)."""
     from school.models import Person
 
+    if values.get("is_external"):
+        # BL-78: Person — предмет работы клуба; спортсмены других клубов — в слое федераций (ExternalAthlete)
+        raise PeopleError("Внешних персон не создаём: спортсмен федерации хранится в ExternalAthlete")
     values.setdefault("gender", "")
     if "date_of_birth" in values:
         values["date_of_birth"] = _as_date(values["date_of_birth"])
