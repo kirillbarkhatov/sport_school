@@ -9,3 +9,4 @@
 | [0001](0001-live-frontend-spa.md) | Фронтенд трансляции: Vite + React + TypeScript, раздача из статики, опрос по версии | accepted | 2026-12-15 |
 | [0002](0002-federations-app.md) | Данные федераций — отдельное приложение `federations`, платформенные данные | accepted | 2026-12-15 |
 | [0003](0003-club-membership.md) | Клуб спортсмена — история периодов `ClubMembership`, `Person.club` — копия на переход | accepted | 2026-12-19 |
+| [0004](0004-person-is-club-subject.md) | `Person` — предмет работы клуба; люди федераций — в слое федераций | accepted | 2026-12-20 |

@@ -315,7 +315,10 @@ LINK_KINDS = (AthleteIdentifier.Kind.SPB, AthleteIdentifier.Kind.RUSCODE, Athlet
 
 
 def _norm_name(name: str) -> str:
-    return " ".join(name.replace("ё", "е").replace("Ё", "Е").lower().split())
+    """Общий хелпер `people.normalize` (BL-69): «ё» = «е», регистр, дефисы и пробелы."""
+    from people.normalize import normalize_name
+
+    return normalize_name(name)
 
 
 def _save_athlete(source: FedSource, record: AthleteRecord, stats: ImportStats) -> ExternalAthlete:

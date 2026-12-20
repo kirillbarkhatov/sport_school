@@ -51,8 +51,10 @@ def normalize(text: str) -> str:
 
 
 def normalize_name(text: str | None) -> str:
-    """Фамилия или имя для сравнения: NFC, нижний регистр, «ё» = «е», без лишних пробелов."""
-    return " ".join(normalize(text or "").split())
+    """Фамилия или имя для сравнения — общий хелпер `people.normalize` (BL-69)."""
+    from people.normalize import normalize_name as _normalize_name
+
+    return _normalize_name(text)
 
 
 def detect_type(filename: str) -> str | None:

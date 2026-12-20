@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "organizations",
     "federations",
     "access",
+    "people",
     "consents",
     "cabinet",
     "manage_api",  # BL-58: кабинет менеджера
