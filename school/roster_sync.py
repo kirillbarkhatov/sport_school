@@ -28,6 +28,7 @@ from django.db.models import Q
 
 from organizations.models import AuditLog
 from people import services as people_services
+from people.merge import contact_conflicts
 
 from . import clubs, merge, seasons
 from .club_import import normalize_name
@@ -244,6 +245,13 @@ def _sync(organization, roster, application, previous_season, result: SyncResult
         counts["found_cards"] += len(same_person)
         keep = merge.suggest_keep(same_person)
         for drop in [a for a in same_person if a.pk != keep.pk]:
+            conflicts = contact_conflicts(keep.person, drop.person)
+            if conflicts:  # BL-74: автоматически — только безопасные пары, остальное — в отчёт менеджеру
+                counts["merge_needs_review"] += 1
+                result.rows.append(
+                    {**line, "action": "дубль: разные контакты, объединить вручную", "cards": [keep.pk, drop.pk]}
+                )
+                continue
             report = merge.merge_athletes(keep, drop, actor=actor)
             counts["merged_pairs"] += 1
             result.rows.append({**line, "action": "объединены карточки", "keep": keep.pk, "drop": report.drop_id})

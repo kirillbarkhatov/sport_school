@@ -197,7 +197,7 @@ def test_merge_moves_every_relation(org, club):
     group.athletes.add(drop)
     entry = CompetitionEntry.objects.create(athlete=drop, competition=CompetitionFactory())
     make_member(keep, org)
-    ClubMembership.objects.create(athlete=drop, club=club)  # второй открытый — дубль, удаляется
+    ClubMembership.objects.create(athlete=drop, club=club)  # второй открытый — закрывается датой слияния (BL-74)
     ClubMembership.objects.create(athlete=drop, club=club, season_from="2020-2021", season_to="2021-2022")
     drop_person_id = drop.person_id
 
@@ -207,7 +207,11 @@ def test_merge_moves_every_relation(org, club):
     assert report.moved == preview.moved and report.dropped == preview.dropped
 
     assert not Athlete.objects.filter(pk=drop.pk).exists()
-    assert not Person.objects.filter(pk=drop_person_id).exists()
+    # BL-74: человек-дубль скрыт перенаправлением, контакты сняты
+    from members.models import PersonMergeRedirect
+
+    assert PersonMergeRedirect.objects.get(source_person_id=drop_person_id).target_person == keep.person
+    assert Person.objects.get(pk=drop_person_id).phone is None
     assert keep.documents.count() == 3
     second_cert.refresh_from_db()
     assert second_cert.athlete == keep and not second_cert.is_actual
@@ -216,7 +220,8 @@ def test_merge_moves_every_relation(org, club):
     assert entry.athlete == keep
     assert FamilyAthleteProfile.objects.get(family=family).athlete == keep
     assert FamilyMember.objects.get(family=family).person == keep.person
-    assert keep.club_memberships.count() == 2 and keep.club_memberships.filter(season_to="").count() == 1
+    assert keep.club_memberships.count() == 3
+    assert keep.club_memberships.filter(season_to="", date_to__isnull=True).count() == 1
     keep.person.refresh_from_db()
     assert keep.person.phone == "+70000000009" and keep.person.club == club
     log = AuditLog.objects.get(action="athlete_merge")

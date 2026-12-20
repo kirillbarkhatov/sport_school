@@ -18,18 +18,10 @@ from members.models import (
 )
 from school.models import (
     Athlete,
-    AthleteDocument,
-    CampEnrollment,
-    ClassEnrollment,
-    Coach,
-    CompetitionEntry,
-    Family,
-    FamilyAthleteProfile,
     FamilyMember,
     Person,
-    PotentialClient,
 )
-from users.models import User, UserAthleteLink, UserPersonLink
+from users.models import User
 
 NON_LETTER_RE = re.compile(r"[^a-zа-яё]")
 PHONE_CLEAN_RE = re.compile(r"\D+")
@@ -274,69 +266,6 @@ def _is_safe_auto_merge(people: list[Person], cluster_score: int, auto_merge_sco
     return True
 
 
-def _pick_field_value(persons: list[Person], field_name: str):
-    for person in sorted(persons, key=lambda p: (_person_completeness(p), p.id), reverse=True):
-        value = getattr(person, field_name)
-        if value:
-            return value, person.id
-    return getattr(persons[0], field_name), persons[0].id
-
-
-def _reassign_athlete_refs(source_athlete: Athlete, target_athlete: Athlete) -> dict[str, int]:
-    moved = {}
-    moved["class_enrollments"] = ClassEnrollment.objects.filter(athlete=source_athlete).update(athlete=target_athlete)
-    moved["camp_enrollments"] = CampEnrollment.objects.filter(athlete=source_athlete).update(athlete=target_athlete)
-    moved["competition_entries"] = CompetitionEntry.objects.filter(athlete=source_athlete).update(
-        athlete=target_athlete
-    )
-    moved["athlete_documents"] = AthleteDocument.objects.filter(athlete=source_athlete).update(athlete=target_athlete)
-
-    profile_moved = 0
-    for profile in FamilyAthleteProfile.objects.filter(athlete=source_athlete):
-        existing = FamilyAthleteProfile.objects.filter(family=profile.family, athlete=target_athlete).first()
-        if existing:
-            profile.delete()
-        else:
-            profile.athlete = target_athlete
-            profile.save(update_fields=["athlete"])
-            profile_moved += 1
-    moved["family_athlete_profiles"] = profile_moved
-
-    link_moved = 0
-    for link in UserAthleteLink.objects.filter(athlete=source_athlete):
-        _, created = UserAthleteLink.objects.get_or_create(
-            user=link.user,
-            athlete=target_athlete,
-            defaults={"source": link.source},
-        )
-        link.delete()
-        if created:
-            link_moved += 1
-    moved["user_athlete_links"] = link_moved
-    return moved
-
-
-def _merge_athlete(master: Person, duplicate: Person) -> dict[str, int]:
-    moved: dict[str, int] = {}
-    master_athlete = Athlete.objects.filter(person=master).first()
-    duplicate_athlete = Athlete.objects.filter(person=duplicate).first()
-
-    if not duplicate_athlete:
-        return moved
-
-    if not master_athlete:
-        duplicate_athlete.person = master
-        duplicate_athlete.save(update_fields=["person"])
-        moved["athlete_rebound"] = 1
-        return moved
-
-    nested = _reassign_athlete_refs(duplicate_athlete, master_athlete)
-    moved.update(nested)
-    duplicate_athlete.delete()
-    moved["athlete_deleted"] = 1
-    return moved
-
-
 @transaction.atomic
 def apply_cluster_merge(
     cluster: PersonDuplicateCluster,
@@ -359,57 +288,25 @@ def apply_cluster_merge(
     field_resolution = field_resolution or {}
     moved_relations: dict[str, int] = defaultdict(int)
 
-    for field_name in PERSON_FIELDS:
-        selected_person_id = field_resolution.get(field_name)
-        if selected_person_id:
-            selected = next((p for p in people if p.id == int(selected_person_id)), None)
-            if selected is not None and getattr(selected, field_name):
-                setattr(master, field_name, getattr(selected, field_name))
-                continue
-        current_value = getattr(master, field_name)
-        if not current_value:
-            value, _ = _pick_field_value(people, field_name)
-            setattr(master, field_name, value)
-    master.save()
+    # BL-74: одно слияние для всех путей — все связи, включая доступ во второй организации и приглашения (D28)
+    from people.merge import merge_people
 
     for duplicate in duplicates:
-        moved_relations["users_person"] += User.objects.filter(person=duplicate).update(person=master)
-        moved_relations["user_links_suggested"] += UserPersonLink.objects.filter(suggested_person=duplicate).update(
-            suggested_person=master
+        report = merge_people(
+            master,
+            duplicate,
+            actor=actor,
+            auto=auto,
+            field_resolution=field_resolution,
+            cluster=cluster,
+            job=cluster.job,
+            note=note,
+            write_log=False,
         )
-        moved_relations["family_contact_person"] += Family.objects.filter(contact_person=duplicate).update(
-            contact_person=master
-        )
-        moved_relations["family_members"] += FamilyMember.objects.filter(person=duplicate).update(person=master)
-
-        duplicate_coach = Coach.objects.filter(person=duplicate).first()
-        master_coach = Coach.objects.filter(person=master).first()
-        if duplicate_coach and not master_coach:
-            duplicate_coach.person = master
-            duplicate_coach.save(update_fields=["person"])
-            moved_relations["coach_rebound"] += 1
-        elif duplicate_coach and master_coach:
-            duplicate_coach.delete()
-            moved_relations["coach_deleted"] += 1
-
-        duplicate_client = PotentialClient.objects.filter(person=duplicate).first()
-        master_client = PotentialClient.objects.filter(person=master).first()
-        if duplicate_client and not master_client:
-            duplicate_client.person = master
-            duplicate_client.save(update_fields=["person"])
-            moved_relations["potential_client_rebound"] += 1
-        elif duplicate_client and master_client:
-            duplicate_client.delete()
-            moved_relations["potential_client_deleted"] += 1
-
-        athlete_moved = _merge_athlete(master, duplicate)
-        for key, value in athlete_moved.items():
-            moved_relations[f"athlete_{key}"] += value
-
-        PersonMergeRedirect.objects.update_or_create(
-            source_person=duplicate,
-            defaults={"target_person": master, "job": cluster.job, "is_active": True},
-        )
+        for key, value in report.moved.items():
+            moved_relations[key] += value
+        for key, value in report.dropped.items():
+            moved_relations[f"dropped:{key}"] += value
 
     cluster.status = PersonDuplicateCluster.STATUS_AUTO_MERGED if auto else PersonDuplicateCluster.STATUS_MERGED
     cluster.requires_manual_review = False
