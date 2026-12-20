@@ -291,8 +291,11 @@ def find_or_create_person(
     return person
 
 
-def ensure_role(person, role: str, **defaults):
-    """`Athlete` / `Coach` / `PotentialClient` для человека — идемпотентно."""
+def ensure_role(person, role: str, *, club_member: bool = False, period_source: str = "", actor=None, **defaults):
+    """`Athlete` / `Coach` / `PotentialClient` для человека — идемпотентно.
+
+    BL-75: `club_member=True` — спортсмен клуба: если открытого периода нет, открывается период в клубе
+    организации с сегодняшнего дня (источник — `period_source`, по умолчанию «менеджер»)."""
     from school.models import Athlete, Coach, PotentialClient
 
     model = {ATHLETE: Athlete, COACH: Coach, POTENTIAL_CLIENT: PotentialClient}.get(role)
@@ -301,4 +304,27 @@ def ensure_role(person, role: str, **defaults):
     if role == ATHLETE:
         defaults.setdefault("first_season", "unknown")
     obj, _created = model.objects.get_or_create(person=person, defaults=defaults)
+    if role == ATHLETE and club_member:
+        open_club_period(obj, source=period_source, actor=actor)
     return obj
+
+
+def open_club_period(athlete, *, source: str = "", actor=None):
+    """Период в клубе организации спортсмена, если открытого нет (BL-75). Клуба у организации нет — «без клуба»."""
+    from django.utils import timezone
+
+    from school import clubs
+    from school.models import ClubMembership
+
+    current = clubs.open_membership(athlete)
+    if current is not None:
+        return current
+    organization = athlete.organization
+    org_clubs = clubs.organization_clubs(organization) if organization is not None else []
+    return clubs.open_period(
+        athlete,
+        org_clubs[0] if org_clubs else None,
+        date_from=timezone.localdate(),
+        source=source or ClubMembership.Source.MANAGER,
+        actor=actor,
+    )

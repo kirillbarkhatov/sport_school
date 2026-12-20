@@ -835,4 +835,4 @@ def create_athlete_from_analysis(*, document: Document, gender: str) -> Athlete:
         force_new=True,
         force_reason="staff_create_from_document",
     )
-    return people_services.ensure_role(person, people_services.ATHLETE)
+    return people_services.ensure_role(person, people_services.ATHLETE, club_member=True)

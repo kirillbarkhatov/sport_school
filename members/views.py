@@ -775,7 +775,7 @@ class FamilyListView(ApprovedUserRequiredMixin, ListView):
                 member.save(update_fields=["relation"])
 
             if form.cleaned_data.get("is_athlete") and not hasattr(person, "athlete"):
-                athlete = people_services.ensure_role(person, people_services.ATHLETE)
+                athlete = people_services.ensure_role(person, people_services.ATHLETE, club_member=True, actor=actor)
             elif hasattr(person, "athlete"):
                 athlete = person.athlete
             else:
@@ -1214,7 +1214,9 @@ class PersonToggleAthleteView(ApprovedUserRequiredMixin, View):
 
         from school.seasons import current_season
 
-        athlete = people_services.ensure_role(person, people_services.ATHLETE, first_season=current_season())
+        athlete = people_services.ensure_role(
+            person, people_services.ATHLETE, club_member=True, actor=request.user, first_season=current_season()
+        )
 
         for membership in person.familymember_set.select_related("family"):
             family = membership.family
