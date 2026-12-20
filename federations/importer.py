@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from federations.models import (
@@ -71,6 +72,8 @@ class ImportStats:
     versions: int = 0  # новые версии протоколов
     rows: int = 0  # строк результатов записано
     linked: int = 0  # строк результатов связано со спортсменом (C8)
+    inferred: int = 0  # строк связано с выведенным спортсменом (BL-76)
+    inferred_merged: int = 0  # выведенных влито в профиль из каталога (BL-76)
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -78,7 +81,7 @@ class ImportStats:
         return self.created + self.updated + self.versions
 
     def add(self, other: ImportStats) -> ImportStats:
-        for name in ("created", "updated", "unchanged", "versions", "rows", "linked"):
+        for name in ("created", "updated", "unchanged", "versions", "rows", "linked", "inferred", "inferred_merged"):
             setattr(self, name, getattr(self, name) + getattr(other, name))
         self.warnings.extend(other.warnings)
         return self
@@ -262,8 +265,11 @@ def import_protocol(source: FedSource, data: ProtocolData, *, page: FedPage | No
     race = protocol.race or _protocol_race(competition, data, ImportStats())
     version = protocol.version + 1
     results = []
+    from federations.inferred import resolve_rows
+
+    inferred = resolve_rows(source, data.rows, data.gender, stats)  # BL-76: строки без профиля
     for row in data.rows:
-        athlete = _athlete(source, row, data.gender, stats)
+        athlete = _athlete(source, row, data.gender, stats) or inferred.get(row.row_index)
         results.append(
             RaceResult(
                 protocol=protocol,
@@ -321,7 +327,9 @@ def _norm_name(name: str) -> str:
     return normalize_name(name)
 
 
-def _save_athlete(source: FedSource, record: AthleteRecord, stats: ImportStats) -> ExternalAthlete:
+def _save_athlete(
+    source: FedSource, record: AthleteRecord, stats: ImportStats, *, absorb: bool = True
+) -> ExternalAthlete:
     athlete = _upsert(
         ExternalAthlete,
         {"source": source, "external_id": record.external_id},
@@ -339,15 +347,22 @@ def _save_athlete(source: FedSource, record: AthleteRecord, stats: ImportStats) 
     for kind, value in record.identifiers:
         if kind in AthleteIdentifier.Kind.values and value:
             AthleteIdentifier.objects.get_or_create(athlete=athlete, kind=kind, value=value[:64])
+    from federations.inferred import absorb_inferred
+
+    if absorb:
+        absorb_inferred(athlete, stats)  # BL-76: выведенный из протоколов вливается в профиль
     return athlete
 
 
 @transaction.atomic
 def import_athletes(source: FedSource, records) -> ImportStats:
     """Страница каталога: спортсмены и их коды. Ничего не удаляется, пустое значение не затирает сохранённое."""
+    from federations.inferred import absorb_inferred
+
     stats = ImportStats()
-    for record in records:
-        _save_athlete(source, record, stats)
+    saved = [_save_athlete(source, record, stats, absorb=False) for record in records]
+    for athlete in saved:  # BL-76: после всей страницы — однофамильцы на одной странице не вливаются
+        absorb_inferred(athlete, stats)
     return stats
 
 
@@ -361,14 +376,14 @@ def import_athlete_card(source: FedSource, card: AthleteCard) -> ImportStats:
     for protocol in protocols:
         candidates = [
             row
-            for row in RaceResult.objects.filter(protocol=protocol, version=protocol.version, athlete__isnull=True)
+            for row in RaceResult.objects.filter(protocol=protocol, version=protocol.version).filter(
+                Q(athlete__isnull=True) | Q(athlete__is_inferred=True)  # карточка точнее вывода (BL-76)
+            )
             if _norm_name(row.name_raw) == name
         ]
         if len(candidates) != 1:
             continue  # нет строки или однофамильцы с тем же ФИО — оставляем до ручного решения
-        stats.linked += RaceResult.objects.filter(
-            protocol=protocol, row_index=candidates[0].row_index, athlete__isnull=True
-        ).update(athlete=athlete)
+        stats.linked += RaceResult.objects.filter(pk=candidates[0].pk).exclude(athlete=athlete).update(athlete=athlete)
     return stats
 
 
@@ -383,7 +398,8 @@ def link_by_identifiers(source: FedSource) -> ImportStats:
         owners.setdefault((kind, value), set()).add(athlete_id)
     if not owners:
         return stats
-    rows = RaceResult.objects.filter(protocol__source=source, athlete__isnull=True).exclude(raw__identifiers=[])
+    unlinked = Q(athlete__isnull=True) | Q(athlete__is_inferred=True)  # код точнее вывода по ФИО (BL-76)
+    rows = RaceResult.objects.filter(unlinked, protocol__source=source).exclude(raw__identifiers=[])
     for row in rows.only("pk", "raw").iterator():
         found = {
             athlete_id
@@ -392,5 +408,8 @@ def link_by_identifiers(source: FedSource) -> ImportStats:
             for athlete_id in owners.get((kind, value), ())
         }
         if len(found) == 1:  # два кода указывают на разных людей — неоднозначно, не связываем
-            stats.linked += RaceResult.objects.filter(pk=row.pk, athlete__isnull=True).update(athlete_id=found.pop())
+            stats.linked += RaceResult.objects.filter(unlinked, pk=row.pk).update(athlete_id=found.pop())
+    from federations.inferred import drop_orphans
+
+    drop_orphans(source)
     return stats
