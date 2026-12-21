@@ -281,10 +281,6 @@ export interface components {
             last_finisher: components["schemas"]["LastFinisher"] | null;
             /** @description Последняя правка результата судьёй за 10 минут (кто правил — не отдаётся) */
             correction: components["schemas"]["Correction"] | null;
-            /** @description Устарело (B18), оставлено для открытых старых версий: первые в очереди, eta — финиш */
-            on_course: components["schemas"]["Upcoming"][];
-            /** @description Устарело (B18): следующие за on_course */
-            next: components["schemas"]["Upcoming"][];
             /** @description Ожидаемые старты фокусного заезда по стартовому порядку: сигнала старта нет, это расчёт */
             upcoming: components["schemas"]["ExpectedStart"][];
             /** @description Без результата, хотя следующие по порядку уже финишировали (вероятно, DNS без отметки); только 1-й заезд */
@@ -436,18 +432,6 @@ export interface components {
             telegram_user_id: number;
             /** @description startapp из ссылки (токен трансляции) */
             start_param: string;
-        };
-        Upcoming: {
-            start_number: number;
-            /** @description ФИО полностью, как в протоколе (BL-13) */
-            full_name: string;
-            club: string;
-            birth_year: number | null;
-            /**
-             * Format: date-time
-             * @description Ориентировочное время финиша
-             */
-            eta: string | null;
         };
     };
     responses: never;

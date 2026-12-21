@@ -622,17 +622,6 @@ components:
           - type: 'null'
           description: Последняя правка результата судьёй за 10 минут (кто правил
             — не отдаётся)
-        on_course:
-          type: array
-          items:
-            $ref: '#/components/schemas/Upcoming'
-          description: 'Устарело (B18), оставлено для открытых старых версий: первые
-            в очереди, eta — финиш'
-        next:
-          type: array
-          items:
-            $ref: '#/components/schemas/Upcoming'
-          description: 'Устарело (B18): следующие за on_course'
         upcoming:
           type: array
           items:
@@ -650,8 +639,6 @@ components:
       - focus
       - last_finisher
       - missing
-      - next
-      - on_course
       - upcoming
     PhaseEnum:
       enum:
@@ -999,29 +986,3 @@ components:
       required:
       - start_param
       - telegram_user_id
-    Upcoming:
-      type: object
-      properties:
-        start_number:
-          type: integer
-        full_name:
-          type: string
-          description: ФИО полностью, как в протоколе (BL-13)
-        club:
-          type: string
-        birth_year:
-          type:
-          - integer
-          - 'null'
-        eta:
-          type:
-          - string
-          - 'null'
-          format: date-time
-          description: Ориентировочное время финиша
-      required:
-      - birth_year
-      - club
-      - eta
-      - full_name
-      - start_number

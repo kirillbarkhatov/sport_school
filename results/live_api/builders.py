@@ -18,8 +18,6 @@ from results.models import EventLog, ResultEntry, ResultsEvent
 from results.services import effective_protocol
 
 # Сколько участников показывать «на трассе» и «следующие» в фокусной группе
-ON_COURSE = 2
-NEXT_COUNT = 5
 # Сколько показывать в «Ожидаемых стартах» (B18)
 UPCOMING = 5
 # Сколько показывать плашку «Результат исправлен судьёй» после правки
@@ -237,7 +235,7 @@ def _correction(snap: Snapshot) -> dict | None:
 
 
 def live_state(snap: Snapshot) -> dict:
-    """Фокус (группа и заезд, которые идут сейчас), последний финиш, на трассе и следующие с прогнозом."""
+    """Фокус (группа и заезд, которые идут сейчас), последний финиш, ожидаемые старты и пропущенные."""
     focus = engine.Focus.from_dict(snap.event.focus).current
     group = snap.protocol.group(focus.group_key) if focus else None
     seen = snap.seen_at()
@@ -245,8 +243,6 @@ def live_state(snap: Snapshot) -> dict:
         "focus": None,
         "last_finisher": _last_finisher(snap, seen),
         "correction": _correction(snap),
-        "on_course": [],
-        "next": [],
         "upcoming": [],
         "missing": [],
     }
@@ -266,8 +262,6 @@ def live_state(snap: Snapshot) -> dict:
         for e in _queue(group, run_number)
         if e.run(run_number).is_empty and not e.effective_total().is_status and e.key not in skip
     ]
-    starts = [{**_athlete(e), "eta": etas.get(e.key)} for e in waiting[: ON_COURSE + NEXT_COUNT]]
-    result["on_course"], result["next"] = starts[:ON_COURSE], starts[ON_COURSE:]
     start_at = engine.start_times(etas, entries, run_number=run_number)
     result["upcoming"] = [{**_athlete(e), "eta": start_at.get(e.key)} for e in waiting[:UPCOMING]]
     result["missing"] = [_athlete(e) for e in missing]

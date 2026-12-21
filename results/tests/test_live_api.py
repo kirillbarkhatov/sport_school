@@ -51,12 +51,11 @@ def test_event_status_groups_live_and_version(client, event):
     assert boys["id"] == _ids(event)[BOYS]
     live = data["live"]
     assert live["focus"] == {"group_id": boys["id"], "run": 1}
-    # в 1-м заезде мальчиков ждём только Тету: он «на трассе», следующих нет
-    assert [a["full_name"] for a in live["on_course"]] == ["Тета Тимур"] and live["next"] == []
-    assert live["on_course"][0]["eta"] is not None
-    # B18: ожидаемые старты — расчёт старта, он раньше прогноза финиша; пропущенных нет
+    # в 1-м заезде мальчиков ждём только Тету; B18: ожидаемый старт с расчётным временем, пропущенных нет
     assert [a["full_name"] for a in live["upcoming"]] == ["Тета Тимур"] and live["missing"] == []
-    assert live["upcoming"][0]["eta"] < live["on_course"][0]["eta"]
+    assert live["upcoming"][0]["eta"] is not None
+    # D4: устаревшие поля B18 убраны из ответа
+    assert "on_course" not in live and "next" not in live
     assert live["last_finisher"]["full_name"]
     # служебные поля и связь с учениками школы наружу не уходят
     assert not {"public_token", "source_ref", "athlete", "organization"} & set(str(data).split("'"))

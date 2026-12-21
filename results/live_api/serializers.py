@@ -59,10 +59,6 @@ class FocusSerializer(serializers.Serializer):
     run = serializers.IntegerField(min_value=1, max_value=2)
 
 
-class UpcomingSerializer(AthleteSerializer):
-    eta = serializers.DateTimeField(allow_null=True, help_text="Ориентировочное время финиша")
-
-
 class ExpectedStartSerializer(AthleteSerializer):
     eta = serializers.DateTimeField(
         allow_null=True,
@@ -94,10 +90,6 @@ class LiveStateSerializer(serializers.Serializer):
     correction = CorrectionSerializer(
         allow_null=True, help_text="Последняя правка результата судьёй за 10 минут (кто правил — не отдаётся)"
     )
-    on_course = UpcomingSerializer(
-        many=True, help_text="Устарело (B18), оставлено для открытых старых версий: первые в очереди, eta — финиш"
-    )
-    next = UpcomingSerializer(many=True, help_text="Устарело (B18): следующие за on_course")
     upcoming = ExpectedStartSerializer(
         many=True,
         help_text="Ожидаемые старты фокусного заезда по стартовому порядку: сигнала старта нет, это расчёт",
